@@ -76,11 +76,9 @@ export default function Home() {
   try{
    let p=await RutaClaraAndroid.getPermissionStatus();
    if(!p.notifications&&Number(Platform.Version)>=33){
-    const result=await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
-    if(result!==PermissionsAndroid.RESULTS.GRANTED){
-     Alert.alert('Permiso pendiente','Android no concedió las notificaciones. Puedes volver a intentarlo desde esta pantalla.');
-     await refreshAndroid();return;
-    }
+    // El permiso de notificaciones propias es recomendable, pero Android permite
+    // mantener el servicio de accesibilidad y la ventana flotante sin concederlo.
+    await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
     p=await RutaClaraAndroid.getPermissionStatus();
    }
    // La ubicación es opcional para la lectura de ofertas; no debe bloquear la activación del copiloto.
