@@ -18,7 +18,6 @@ class RutaClaraNotificationListener : NotificationListenerService() {
     val title = extras.getCharSequence("android.title")?.toString()?.take(180) ?: ""
     val text = (extras.getCharSequence("android.bigText") ?: extras.getCharSequence("android.text"))?.toString()?.take(900) ?: ""
     if (title.isBlank() && text.isBlank()) return
-    val prefs = getSharedPreferences("ruta_clara_notifications", MODE_PRIVATE)
     val old = try { JSONArray(prefs.getString("items", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
     val next = JSONArray()
     next.put(JSONObject().put("packageName", pkg).put("title", title).put("text", text).put("receivedAt", System.currentTimeMillis()))
