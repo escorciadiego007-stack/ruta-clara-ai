@@ -19,6 +19,10 @@ Abre `index.html` en un navegador moderno. Los ajustes y el historial se guardan
 
 Consulta `mobile/README.md`. La app móvil todavía requiere pruebas de compilación y desarrollo de servicios nativos antes de distribuirse.
 
+## Publicación de la vista web
+
+El flujo automático de GitHub Actions ya genera correctamente el artefacto estático. El despliegue quedó detenido porque GitHub Pages aún no está habilitado en la configuración del repositorio; GitHub devolvió un error 404 al crear el despliegue. No hay todavía una URL pública activa. No se ha creado una sesión de Diploi.
+
 ## Próximas etapas
 
 1. Publicar la vista web de prueba.
