@@ -12,16 +12,19 @@ type Mode = 'ASISTIDO' | 'AUTOMÁTICO';
 type AndroidPermissions = { notifications:boolean; notificationListener:boolean; overlay:boolean; accessibility:boolean; location:boolean };
 type CapturedNotice = { packageName:string; title:string; text:string; receivedAt:number };
 type ParsedNotice = { fare:number|null; km:number|null; minutes:number|null; platform:string; raw:string };
-function parseCapturedNotice(n:CapturedNotice):ParsedNotice {
- const raw=(n.title+' '+n.text).replace(/\u00a0/g,' ');
- const platform=n.packageName.includes('uber')?'Uber':n.packageName.includes('didi')?'DiDi':n.packageName.includes('inDriver')?'inDrive':'Plataforma';
- const money=raw.match(/(?:\$\s*|COP\s*)(\d{1,3}(?:[. ,]\d{3})+|\d{4,})|((?:\d{1,3}(?:[. ,]\d{3})+|\d{4,}))\s*(?:COP|pesos)/i);
- const distance=raw.match(/(\d+(?:[.,]\d+)?)\s*(?:km|kil[oó]metros?)\b/i);
- const duration=raw.match(/(\d{1,3})\s*(?:min|minutos?)\b/i);
+function parseOfferText(rawText:string, packageName:string):ParsedNotice {
+ const raw=rawText.replace(/\\u00a0/g,' ');
+ const platform=packageName.includes('uber')?'Uber':packageName.includes('didi')?'DiDi':packageName.toLowerCase().includes('indriver')?'inDrive':'Plataforma';
+ const money=raw.match(/(?:\\$\\s*|COP\\s*)(\\d{1,3}(?:[. ,]\\d{3})+|\\d{4,})|((?:\\d{1,3}(?:[. ,]\\d{3})+|\\d{4,}))\\s*(?:COP|pesos)/i);
+ const distance=raw.match(/(\\d+(?:[.,]\\d+)?)\\s*(?:km|kil[oó]metros?)\\b/i);
+ const duration=raw.match(/(\\d{1,3})\\s*(?:min|minutos?)\\b/i);
  const fare=money?Number((money[1]||money[2]).replace(/[. ,]/g,'')):null;
  const km=distance?Number(distance[1].replace(',','.')):null;
  const minutes=duration?Number(duration[1]):null;
  return {fare:Number.isFinite(fare as number)?fare:null,km:Number.isFinite(km as number)?km:null,minutes:Number.isFinite(minutes as number)?minutes:null,platform,raw};
+}
+function parseCapturedNotice(n:CapturedNotice):ParsedNotice {
+ return parseOfferText(n.title+' '+n.text,n.packageName);
 }
 const RutaClaraAndroid = Platform.OS === 'android' ? requireNativeModule<any>('RutaClaraAndroid') : null;
 export default function Home() {
@@ -31,7 +34,7 @@ export default function Home() {
  const [capturedNotices,setCapturedNotices]=useState<CapturedNotice[]>([]);
  const [androidLoading,setAndroidLoading]=useState(false);
  const [copilotActive,setCopilotActive]=useState(false),[copilotPaused,setCopilotPaused]=useState(false),[automaticExecution,setAutomaticExecution]=useState(false);
- const [screenPreview,setScreenPreview]=useState('');
+ const [screenPreview,setScreenPreview]=useState(''),[screenPackage,setScreenPackage]=useState('');
  const [settings,setSettings]=useState<DriverSettings>(DEFAULT_SETTINGS),[offers,setOffers]=useState<Offer[]>([]);
  const [fare,setFare]=useState('18000'),[km,setKm]=useState('6.5'),[minutes,setMinutes]=useState('22'),[platform,setPlatform]=useState('Uber');
  const [origin,setOrigin]=useState('Punto de recogida'),[destination,setDestination]=useState('Destino del viaje');
@@ -44,7 +47,7 @@ export default function Home() {
   try{
    const [p,n,s]=await Promise.all([RutaClaraAndroid.getPermissionStatus(),RutaClaraAndroid.getCapturedNotifications(),RutaClaraAndroid.getCopilotStatus()]);
    setAndroidPermissions(p);setCapturedNotices(n);
-   setCopilotActive(!!s.active);setCopilotPaused(!!s.paused);setScreenPreview(s.lastScreenText||'');
+   setCopilotActive(!!s.active);setCopilotPaused(!!s.paused);setScreenPreview(s.lastScreenText||'');setScreenPackage(s.lastScreenPackage||'');
   }catch(e){Alert.alert('Conexión Android','No fue posible consultar los permisos en este dispositivo.');}
  }
  async function requestLocation(){
@@ -73,18 +76,16 @@ export default function Home() {
   try{
    let p=await RutaClaraAndroid.getPermissionStatus();
    if(!p.notifications&&Number(Platform.Version)>=33){
-    const result=await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
-    if(result!==PermissionsAndroid.RESULTS.GRANTED){
-     Alert.alert('Permiso pendiente','Android no concedió las notificaciones. Puedes volver a intentarlo desde esta pantalla.');
-     await refreshAndroid();return;
-    }
+    // El permiso de notificaciones propias es recomendable, pero Android permite
+    // mantener el servicio de accesibilidad y la ventana flotante sin concederlo.
+    await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
     p=await RutaClaraAndroid.getPermissionStatus();
    }
+   // La ubicación es opcional para la lectura de ofertas; no debe bloquear la activación del copiloto.
    if(!p.location){
     const locationResult=await PermissionsAndroid.requestMultiple([PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION]);
     const locationGranted=locationResult[PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION]===PermissionsAndroid.RESULTS.GRANTED||locationResult[PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION]===PermissionsAndroid.RESULTS.GRANTED;
-    if(!locationGranted){Alert.alert('Ubicación pendiente','Puedes conceder el permiso desde la tarjeta UBICACIÓN DEL CONDUCTOR.');await refreshAndroid();return;}
-    p=await RutaClaraAndroid.getPermissionStatus();
+    if(locationGranted) p=await RutaClaraAndroid.getPermissionStatus();
    }
    await refreshAndroid();
    if(!p.notificationListener){
@@ -154,6 +155,9 @@ export default function Home() {
   return ()=>sub.remove();
  },[tab]);
  const result=useMemo(()=>evaluateOffer({fare:Number(fare)||0,km:Number(km)||0.01,minutes:Number(minutes)||1},settings),[fare,km,minutes,settings]);
+ const screenOffer=useMemo(()=>parseOfferText(screenPreview,screenPackage),[screenPreview,screenPackage]);
+ const screenOfferComplete=screenOffer.fare!==null&&screenOffer.km!==null&&screenOffer.minutes!==null&&screenOffer.km>0&&screenOffer.minutes>0;
+ const screenEvaluation=useMemo(()=>screenOfferComplete?evaluateOffer({fare:screenOffer.fare as number,km:screenOffer.km as number,minutes:screenOffer.minutes as number},settings):null,[screenOfferComplete,screenOffer.fare,screenOffer.km,screenOffer.minutes,settings]);
  const today=offers.filter(o=>new Date(o.createdAt).toDateString()===new Date().toDateString());
  const net=today.filter(o=>o.decision==='ACEPTAR'&&!o.reason.startsWith('SIMULACIÓN:')).reduce((a,o)=>a+o.estimatedNet,0);
  function toggleVoice(){
@@ -201,7 +205,7 @@ export default function Home() {
     <Card><Label>VENTANA FLOTANTE</Label><Text style={{color:C.muted,fontSize:12,marginBottom:10}}>Permite mostrar una tarjeta de análisis encima de otras aplicaciones. La ventana flotante se habilita por separado.</Text><Btn title={androidPermissions.overlay?'VENTANA FLOTANTE AUTORIZADA · REVISAR':'AUTORIZAR VENTANA FLOTANTE'} onPress={()=>openAndroidSetting('overlay')}/><Text style={{color:androidPermissions.overlay?C.green:C.amber,fontSize:12,marginTop:8}}>{androidPermissions.overlay?'Permiso concedido':'Pendiente de autorización en Android'}</Text></Card>
     <Card><Label>ASISTENCIA PARA LEER OFERTAS EN PANTALLA</Label><Text style={{color:C.muted,fontSize:12,marginBottom:10}}>Permite leer el contenido visible de ofertas únicamente en Uber Driver, DiDi e inDrive. Android exige que actives este permiso manualmente. RUTA CLARA AI solo leerá esas pantallas cuando el copiloto esté ACTIVADO; PAUSAR detiene la lectura y DESACTIVAR apaga el copiloto.</Text><Btn title={androidPermissions.accessibility?'LECTURA DE PANTALLA AUTORIZADA · REVISAR':'AUTORIZAR LECTURA DE PANTALLA'} onPress={()=>openAndroidSetting('accessibility')}/><Text style={{color:androidPermissions.accessibility?C.green:C.amber,fontSize:12,marginTop:8}}>{androidPermissions.accessibility?'Permiso concedido':'Pendiente de autorización en Android'}</Text></Card>
     <Card><Label>CONTROL DEL COPILOTO FLOTANTE</Label><Text style={{color:copilotActive?(copilotPaused?C.amber:C.green):C.muted,fontWeight:'900',marginBottom:8}}>{!copilotActive?'DESACTIVADO':copilotPaused?'EN PAUSA':'ACTIVO · LECTURA HABILITADA'}</Text><Text style={{color:C.muted,fontSize:12,marginBottom:10}}>Actívalo antes de salir de RUTA CLARA AI. El servicio seguirá funcionando sobre las aplicaciones de conducción. El flotante conserva los controles aunque cambies de aplicación.</Text>{!copilotActive?<Btn title="ACTIVAR COPILOTO AI" onPress={activateCopilot}/>:<><View style={{flexDirection:'row',gap:8}}>{copilotPaused?<View style={{flex:1}}><Btn title="REANUDAR" onPress={resumeCopilot}/></View>:<View style={{flex:1}}><Btn title="PAUSAR" onPress={pauseCopilot}/></View>}<View style={{flex:1}}><Btn title="DESACTIVAR" onPress={deactivateCopilot}/></View></View></>}</Card>
-    <Card><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Label>LECTURA RECIENTE DE PANTALLA</Label><TouchableOpacity onPress={refreshNotices}><Text style={{color:C.green,fontWeight:'900'}}>ACTUALIZAR</Text></TouchableOpacity></View><Text style={{color:C.muted,fontSize:12}}>{screenPreview?screenPreview.slice(0,1200):'Todavía no hay texto leído. Activa el copiloto y abre una aplicación de conducción.'}</Text></Card>
+    <Card><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Label>LECTURA RECIENTE DE PANTALLA</Label><TouchableOpacity onPress={refreshNotices}><Text style={{color:C.green,fontWeight:'900'}}>ACTUALIZAR</Text></TouchableOpacity></View><Text style={{color:C.muted,fontSize:12}}>{screenPreview?screenPreview.slice(0,1200):'Todavía no hay texto leído. Activa el copiloto y abre una aplicación de conducción.'}</Text>{screenPreview?screenOfferComplete?<View style={{marginTop:12,paddingTop:12,borderTopWidth:1,borderTopColor:C.line}}><Label>ANÁLISIS PRELIMINAR DE LA PANTALLA</Label><Text style={{color:C.text,fontSize:12,marginTop:5}}>Pago: {cop(screenOffer.fare as number)} · Distancia: {screenOffer.km} km · Tiempo: {screenOffer.minutes} min</Text><Text style={{color:screenEvaluation?.decision==='ACEPTAR'?C.green:screenEvaluation?.decision==='RECHAZAR'?C.red:C.amber,fontWeight:'900',fontSize:18,marginTop:8}}>RECOMENDACIÓN: {screenEvaluation?.decision}</Text><Text style={{color:C.muted,fontSize:12,marginTop:4}}>{screenEvaluation?.reason} Neto estimado: {cop(screenEvaluation?.estimatedNet||0)}.</Text><Btn title="REVISAR ESTA OFERTA" onPress={()=>{setPlatform(screenOffer.platform);setFare(String(screenOffer.fare));setKm(String(screenOffer.km));setMinutes(String(screenOffer.minutes));setTab('ANALIZAR');}}/></View>:<Text style={{color:C.amber,fontSize:11,marginTop:10}}>Lectura recibida, pero no se identificaron con suficiente claridad tarifa, kilómetros y minutos. No se calcula una recomendación incompleta.</Text>:null}</Card>
     <Card><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Label>AVISOS DETECTADOS</Label><TouchableOpacity onPress={refreshNotices}><Text style={{color:C.green,fontWeight:'900'}}>{androidLoading?'ACTUALIZANDO…':'ACTUALIZAR'}</Text></TouchableOpacity></View>
     {capturedNotices.length?capturedNotices.map((n,i)=><View key={String(n.receivedAt)+i} style={{paddingVertical:9,borderBottomWidth:i===capturedNotices.length-1?0:1,borderBottomColor:C.line}}><Text style={{color:C.green,fontSize:11,fontWeight:'900'}}>{n.packageName}</Text><Text style={{color:C.text,fontWeight:'800',marginTop:3}}>{n.title||'Aviso de viaje'}</Text><Text style={{color:C.muted,fontSize:12,marginTop:3}}>{n.text}</Text><Text style={{color:C.muted,fontSize:10,marginTop:4}}>{new Date(n.receivedAt).toLocaleString('es-CO')}</Text></View>):<Text style={{color:C.muted,fontSize:12}}>Todavía no hay avisos compatibles. Autoriza el acceso y pulsa actualizar después de recibir una oferta.</Text>}
     <Text style={{color:C.muted,fontSize:11,marginTop:10}}>La información se muestra tal como aparece en la notificación. Los datos extraídos son una lectura preliminar y deben confirmarse antes de decidir.</Text>

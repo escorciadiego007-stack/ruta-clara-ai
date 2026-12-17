@@ -17,6 +17,8 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     "sinet.startup.inDriver"
   )
   private val prefs by lazy { getSharedPreferences("ruta_clara_notifications", MODE_PRIVATE) }
+  @Volatile private var lastCaptureSignature = ""
+  @Volatile private var lastCaptureAt = 0L
 
 
   companion object {
@@ -123,12 +125,20 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     if (pkg !in supportedPackages) return
 
     // Solo extraer contenido de la ventana de la app de transporte en primer plano.
-    val root = rootInActiveWindow ?: event.source ?: return
-    if (root.packageName?.toString() != pkg) return
+    if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+      event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
+      event.eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED) return
+    val root = try { rootInActiveWindow ?: event.source } catch (_: SecurityException) { null } ?: return
+    if (root.packageName?.toString() != pkg || !root.isVisibleToUser) return
     val text = StringBuilder()
     collectVisibleText(root, text, 0)
     val captured = text.toString().trim().take(5000)
     if (captured.isBlank()) return
+    val signature = "$pkg|${captured.hashCode()}"
+    val now = System.currentTimeMillis()
+    if (signature == lastCaptureSignature && now - lastCaptureAt < 900) return
+    lastCaptureSignature = signature
+    lastCaptureAt = now
 
     prefs.edit()
       .putString("lastScreenPackage", pkg)
@@ -149,6 +159,8 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       !prefs.getBoolean("copilot_active", false) ||
       prefs.getBoolean("copilot_paused", false)) return
 
+    // No actuar sobre pantallas de inicio, historial o navegación que solo contengan cifras.
+    if (!Regex("(oferta|viaje|recogida|destino|contraoferta|aceptar)", RegexOption.IGNORE_CASE).containsMatchIn(text)) return
     val fareMatch = Regex("(?:\\$\\s*|COP\\s*)([0-9][0-9., ]{3,})|([0-9][0-9., ]{3,})\\s*(?:COP|pesos)", RegexOption.IGNORE_CASE).find(text)
     val kmMatch = Regex("([0-9]+(?:[.,][0-9]+)?)\\s*(?:km|kil[oó]metros?)", RegexOption.IGNORE_CASE).find(text)
     val minMatch = Regex("([0-9]{1,3})\\s*(?:min|minutos?)", RegexOption.IGNORE_CASE).find(text)
@@ -172,6 +184,11 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     }
     val signature = "$pkg|$fare|$km|$minutes"
     if (prefs.getString("last_auto_offer_signature", "") == signature) return
+    val now = System.currentTimeMillis()
+    if (prefs.getString("last_auto_attempt_signature", "") == signature &&
+      now - prefs.getLong("last_auto_attempt_at", 0L) < 5000L) return
+    prefs.edit().putString("last_auto_attempt_signature", signature)
+      .putLong("last_auto_attempt_at", now).apply()
 
     // En inDrive solo intenta ofertar si la pantalla identifica claramente
     // un flujo de contraoferta y hay un único campo editable y botón de oferta.
@@ -200,7 +217,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
   }
 
   private fun collectVisibleText(node: AccessibilityNodeInfo?, out: StringBuilder, depth: Int) {
-    if (node == null || depth > 14 || out.length >= 5000) return
+    if (node == null || depth > 14 || out.length >= 5000 || !node.isVisibleToUser) return
     val value = node.text?.toString()?.trim().orEmpty()
     val description = node.contentDescription?.toString()?.trim().orEmpty()
     if (value.isNotBlank()) appendUnique(out, value)
