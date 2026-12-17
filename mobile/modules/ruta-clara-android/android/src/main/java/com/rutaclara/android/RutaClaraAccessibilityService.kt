@@ -39,6 +39,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
 
     // Solo extraer contenido de la ventana de la app de transporte en primer plano.
     val root = rootInActiveWindow ?: event.source ?: return
+    if (root.packageName?.toString() != pkg) return
     val text = StringBuilder()
     collectVisibleText(root, text, 0)
     val captured = text.toString().trim().take(5000)
