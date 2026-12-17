@@ -101,6 +101,7 @@ class RutaClaraAndroidModule : Module() {
     AsyncFunction("pauseCopilot") {
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
       context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE).edit().putBoolean("copilot_paused", true).apply()
+      context.sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(context.packageName))
       true
     }
 
@@ -109,6 +110,7 @@ class RutaClaraAndroidModule : Module() {
       val prefs = context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE)
       if (!prefs.getBoolean("copilot_active", false)) throw Exception("Primero activa RUTA CLARA AI")
       prefs.edit().putBoolean("copilot_paused", false).apply()
+      context.sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(context.packageName))
       val intent = Intent(context, RutaClaraOverlayService::class.java)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent) else context.startService(intent)
       true
