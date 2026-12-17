@@ -10,6 +10,7 @@ import org.json.JSONObject
 class RutaClaraNotificationListener : NotificationListenerService() {
   override fun onNotificationPosted(sbn: StatusBarNotification) {
     val pkg = sbn.packageName ?: return
+    if (getSharedPreferences("ruta_clara_notifications", MODE_PRIVATE).getBoolean("copilot_paused", false)) return
     val supported = listOf("com.ubercab.driver", "com.didiglobal.driver", "sinet.startup.inDriver")
     if (!supported.any { pkg.equals(it, true) || pkg.startsWith(it, true) }) return
     val extras = sbn.notification.extras
