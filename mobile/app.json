@@ -1,23 +1,18 @@
 {
   "expo": {
-    "name": "RUTA CLARA",
-    "slug": "ruta-clara",
+    "name": "RUTA CLARA AI",
+    "slug": "ruta-clara-ai",
     "version": "1.0.0",
     "orientation": "portrait",
     "scheme": "rutaclara",
     "userInterfaceStyle": "dark",
     "android": {
-      "package": "com.bookruting.app",
-      "versionCode": 1,
-      "permissions": [
-        "ACCESS_FINE_LOCATION",
-        "ACCESS_COARSE_LOCATION",
-        "FOREGROUND_SERVICE",
-        "FOREGROUND_SERVICE_LOCATION",
-        "POST_NOTIFICATIONS"
-      ]
+      "package": "com.rutaclara.ai",
+      "versionCode": 1
     },
     "plugins": ["expo-router", "expo-secure-store"],
-    "experiments": {"typedRoutes": true}
+    "experiments": {
+      "typedRoutes": true
+    }
   }
 }
