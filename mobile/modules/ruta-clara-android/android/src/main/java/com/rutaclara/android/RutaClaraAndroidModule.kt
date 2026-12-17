@@ -59,6 +59,19 @@ class RutaClaraAndroidModule : Module() {
       }
     }
 
+    AsyncFunction("showOverlay") {
+      val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
+      if (!Settings.canDrawOverlays(context)) throw Exception("Primero autoriza la ventana flotante en Android")
+      context.startService(Intent(context, RutaClaraOverlayService::class.java))
+      true
+    }
+
+    AsyncFunction("hideOverlay") {
+      val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
+      context.stopService(Intent(context, RutaClaraOverlayService::class.java))
+      true
+    }
+
     AsyncFunction("clearCapturedNotifications") {
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
       context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE).edit().putString("items", "[]").apply()
