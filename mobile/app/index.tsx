@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import * as Speech from 'expo-speech';
-import { Alert, AppState, PermissionsAndroid, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, AppState, PermissionsAndroid, Platform, ScrollView, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { requireNativeModule } from 'expo-modules-core';
 import { Card, Label, Btn, Field, C } from '../src/components/UI';
 import { DriverSettings, Offer, DEFAULT_SETTINGS } from '../src/lib/types';
@@ -30,7 +30,7 @@ export default function Home() {
  const [androidPermissions,setAndroidPermissions]=useState<AndroidPermissions>({notifications:false,notificationListener:false,overlay:false,accessibility:false,location:false});
  const [capturedNotices,setCapturedNotices]=useState<CapturedNotice[]>([]);
  const [androidLoading,setAndroidLoading]=useState(false);
- const [copilotActive,setCopilotActive]=useState(false),[copilotPaused,setCopilotPaused]=useState(false);
+ const [copilotActive,setCopilotActive]=useState(false),[copilotPaused,setCopilotPaused]=useState(false),[automaticExecution,setAutomaticExecution]=useState(false);
  const [screenPreview,setScreenPreview]=useState('');
  const [settings,setSettings]=useState<DriverSettings>(DEFAULT_SETTINGS),[offers,setOffers]=useState<Offer[]>([]);
  const [fare,setFare]=useState('18000'),[km,setKm]=useState('6.5'),[minutes,setMinutes]=useState('22'),[platform,setPlatform]=useState('Uber');
@@ -114,9 +114,21 @@ export default function Home() {
  async function refreshNotices(){
   setAndroidLoading(true);await refreshAndroid();setAndroidLoading(false);
  }
+ async function saveAutomationConfig(enabled:boolean){
+  if(!RutaClaraAndroid)return;
+  await RutaClaraAndroid.setAutomationConfig({
+   enabled:enabled&&mode==='AUTOMÁTICO',
+   minimumPerKm:settings.minimumPerKm,
+   fuelPrice:settings.fuelPrice,
+   kmPerLiter:settings.kmPerLiter,
+   maintenancePerKm:settings.maintenancePerKm,
+   otherCostPerKm:settings.otherCostPerKm,
+   targetNetPerHour:settings.targetNetPerHour
+  });
+ }
  async function activateCopilot(){
   if(!RutaClaraAndroid)return;
-  try{await RutaClaraAndroid.activateCopilot();await refreshAndroid();Alert.alert('RUTA CLARA AI activada','El flotante permanecerá disponible al salir de esta aplicación y leerá ofertas en las aplicaciones de conducción autorizadas.');}
+  try{await saveAutomationConfig(automaticExecution);await RutaClaraAndroid.activateCopilot();await refreshAndroid();Alert.alert('RUTA CLARA AI activada','El flotante permanecerá disponible al salir de esta aplicación y leerá ofertas en las aplicaciones de conducción autorizadas.');}
   catch(e){Alert.alert('No se pudo activar',String(e));await refreshAndroid();}
  }
  async function pauseCopilot(){
@@ -177,7 +189,7 @@ export default function Home() {
     <Card><Label>ASISTENTE DE VOZ</Label><Btn title={voiceActive?'DESACTIVAR ASISTENTE':'ACTIVAR ASISTENTE DE VOZ'} onPress={toggleVoice}/><Text style={{color:C.muted,fontSize:12,marginTop:8}}>{voiceActive?'Asistente activado. Puedes detenerlo cuando quieras.':'Al activarlo, RUTA CLARA AI confirma que está listo para analizar tus viajes.'}</Text></Card>
     <Card><Label>GANANCIA NETA ESTIMADA HOY</Label><Text style={{color:C.green,fontSize:32,fontWeight:'900'}}>{cop(net)}</Text><Text style={{color:C.muted,fontSize:12}}>Basada en los análisis guardados; no son datos de las plataformas.</Text></Card>
     <View style={{flexDirection:'row',gap:10}}><Card style={{flex:1}}><Label>OFERTAS</Label><Text style={{color:C.text,fontSize:25,fontWeight:'900'}}>{today.length}</Text></Card><Card style={{flex:1}}><Label>ACEPTABLES</Label><Text style={{color:C.green,fontSize:25,fontWeight:'900'}}>{today.filter(o=>o.decision==='ACEPTAR').length}</Text></Card></View>
-    <Card><Label>MODO DE FUNCIONAMIENTO</Label><View style={{flexDirection:'row',gap:8}}>{(['ASISTIDO','AUTOMÁTICO'] as Mode[]).map(m=><TouchableOpacity key={m} onPress={()=>setMode(m)} style={{flex:1,padding:12,borderRadius:12,backgroundColor:mode===m?'#16442f':C.panel2,borderWidth:1,borderColor:mode===m?C.green:C.line}}><Text style={{color:mode===m?C.green:C.text,textAlign:'center',fontWeight:'900',fontSize:12}}>{m}</Text></TouchableOpacity>)}</View><Text style={{color:C.muted,marginTop:10,fontSize:12}}>{mode==='ASISTIDO'?'Te recomienda; tú decides si aceptas o rechazas.':'Modo de prueba: evalúa tus reglas, pero no acepta viajes ni controla otras aplicaciones.'}</Text></Card>
+    <Card><Label>MODO DE FUNCIONAMIENTO</Label><View style={{flexDirection:'row',gap:8}}>{(['ASISTIDO','AUTOMÁTICO'] as Mode[]).map(m=><TouchableOpacity key={m} onPress={()=>setMode(m)} style={{flex:1,padding:12,borderRadius:12,backgroundColor:mode===m?'#16442f':C.panel2,borderWidth:1,borderColor:mode===m?C.green:C.line}}><Text style={{color:mode===m?C.green:C.text,textAlign:'center',fontWeight:'900',fontSize:12}}>{m}</Text></TouchableOpacity>)}</View><Text style={{color:C.muted,marginTop:10,fontSize:12}}>{mode==='ASISTIDO'?'Te recomienda; tú decides si aceptas o rechazas.':'Modo automático: puede intentar aceptar o rechazar ofertas reconocidas según tus reglas configuradas.'}</Text><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginTop:12}}><View style={{flex:1,paddingRight:10}}><Text style={{color:C.text,fontWeight:'900',fontSize:12}}>PERMITIR ACCIONES AUTOMÁTICAS</Text><Text style={{color:C.muted,fontSize:11,marginTop:4}}>Solo funciona al activar el copiloto, en modo automático y con una oferta completa y un botón único reconocido.</Text></View><Switch value={automaticExecution} onValueChange={async value=>{setAutomaticExecution(value);try{await saveAutomationConfig(value);}catch(e){Alert.alert('Configuración automática','No se pudieron guardar las reglas en Android.');}}} trackColor={{false:C.line,true:C.green}} thumbColor={automaticExecution?C.text:'#B8C2CC'}/></View></Card>
     <Btn title="ANALIZAR UNA OFERTA" onPress={()=>setTab('ANALIZAR')}/>
    </>}
    {tab==='ANALIZAR'&&<><Text style={{color:C.text,fontSize:21,fontWeight:'900',marginBottom:12}}>Evaluar viaje</Text><Card><Field label="APLICACIÓN DE VIAJES" value={platform} onChange={setPlatform}/><Field label="ORIGEN" value={origin} onChange={setOrigin}/><Field label="DESTINO" value={destination} onChange={setDestination}/><Field label="VALOR OFRECIDO" value={fare} onChange={setFare} keyboardType="numeric" suffix="COP"/><Field label="DISTANCIA TOTAL" value={km} onChange={setKm} keyboardType="decimal-pad" suffix="km"/><Field label="DURACIÓN ESTIMADA" value={minutes} onChange={setMinutes} keyboardType="numeric" suffix="min"/></Card><Card><Label>RESULTADO DEL ANÁLISIS</Label><Text style={{fontSize:25,fontWeight:'900',color:result.decision==='ACEPTAR'?C.green:result.decision==='RECHAZAR'?C.red:C.amber}}>{result.decision}</Text><Text style={{color:C.muted,marginTop:6}}>{result.reason}</Text><View style={{height:1,backgroundColor:C.line,marginVertical:14}}/>{[['Ingreso bruto por km',cop(result.grossPerKm)],['Costo estimado por km',cop(result.costPerKm)],['Ganancia neta estimada',cop(result.estimatedNet)],['Ganancia neta por km',cop(result.netPerKm)],['Ganancia neta por hora',cop(result.netPerHour)]].map(([label,value])=><View key={label} style={{flexDirection:'row',justifyContent:'space-between',marginVertical:6}}><Text style={{color:C.muted,fontSize:12}}>{label}</Text><Text style={{color:C.text,fontWeight:'800'}}>{value}</Text></View>)}<Btn title="GUARDAR ANÁLISIS" onPress={analyze}/></Card></>}
