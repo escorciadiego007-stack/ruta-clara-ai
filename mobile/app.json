@@ -9,7 +9,7 @@
     "android": {
       "package": "com.rutaclara.ai",
       "versionCode": 2,
-      "permissions": ["POST_NOTIFICATIONS", "SYSTEM_ALERT_WINDOW", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE"]
+      "permissions": ["POST_NOTIFICATIONS", "SYSTEM_ALERT_WINDOW", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"]
     },
     "plugins": ["expo-router", "expo-secure-store", "./plugins/withRutaClaraAndroid"],
     "experiments": { "typedRoutes": true }
