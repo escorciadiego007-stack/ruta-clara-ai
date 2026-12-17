@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import * as Speech from 'expo-speech';
 import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Card, Label, Btn, Field, C } from '../src/components/UI';
 import { DriverSettings, Offer, DEFAULT_SETTINGS } from '../src/lib/types';
@@ -9,6 +10,7 @@ type Tab = 'INICIO' | 'ANALIZAR' | 'HISTORIAL' | 'AJUSTES';
 type Mode = 'ASISTIDO' | 'AUTOMÁTICO';
 export default function Home() {
  const [tab,setTab]=useState<Tab>('INICIO'),[mode,setMode]=useState<Mode>('ASISTIDO');
+ const [voiceActive,setVoiceActive]=useState(false);
  const [settings,setSettings]=useState<DriverSettings>(DEFAULT_SETTINGS),[offers,setOffers]=useState<Offer[]>([]);
  const [fare,setFare]=useState('18000'),[km,setKm]=useState('6.5'),[minutes,setMinutes]=useState('22');
  const [origin,setOrigin]=useState('Punto de recogida'),[destination,setDestination]=useState('Destino del viaje');
@@ -16,6 +18,11 @@ export default function Home() {
  const result=useMemo(()=>evaluateOffer({fare:Number(fare)||0,km:Number(km)||0.01,minutes:Number(minutes)||1},settings),[fare,km,minutes,settings]);
  const today=offers.filter(o=>new Date(o.createdAt).toDateString()===new Date().toDateString());
  const net=today.reduce((a,o)=>a+o.estimatedNet,0);
+ function toggleVoice(){
+  if(voiceActive){Speech.stop();setVoiceActive(false);return;}
+  setVoiceActive(true);
+  Speech.speak('RUTA CLARA AI activado. Estoy listo para analizar tus viajes',{language:'es-CO',rate:1.05});
+ }
  async function analyze(){
   const f=Number(fare),k=Number(km),m=Number(minutes);
   if(!f||!k||!m||f<0||k<=0||m<=0){Alert.alert('Revisa los datos','Ingresa tarifa, kilómetros y minutos válidos.');return;}
@@ -30,6 +37,7 @@ export default function Home() {
   <View style={{paddingHorizontal:20,paddingTop:20,paddingBottom:12}}><Text style={{color:C.green,fontSize:11,fontWeight:'900',letterSpacing:2}}>COPILOTO DEL CONDUCTOR</Text><Text style={{color:C.text,fontSize:25,fontWeight:'900'}}>RUTA CLARA AI</Text></View>
   <ScrollView contentContainerStyle={{paddingHorizontal:18,paddingBottom:24}}>
    {tab==='INICIO'&&<><Text style={{color:C.muted,marginBottom:14}}>Tu jornada, bajo control.</Text>
+    <Card><Label>ASISTENTE DE VOZ</Label><Btn title={voiceActive?'DESACTIVAR ASISTENTE':'ACTIVAR ASISTENTE DE VOZ'} onPress={toggleVoice}/><Text style={{color:C.muted,fontSize:12,marginTop:8}}>{voiceActive?'Asistente activado. Puedes detenerlo cuando quieras.':'Al activarlo, RUTA CLARA AI confirma que está listo para analizar tus viajes.'}</Text></Card>
     <Card><Label>GANANCIA NETA ESTIMADA HOY</Label><Text style={{color:C.green,fontSize:32,fontWeight:'900'}}>{cop(net)}</Text><Text style={{color:C.muted,fontSize:12}}>Basada en los análisis guardados; no son datos de las plataformas.</Text></Card>
     <View style={{flexDirection:'row',gap:10}}><Card style={{flex:1}}><Label>OFERTAS</Label><Text style={{color:C.text,fontSize:25,fontWeight:'900'}}>{today.length}</Text></Card><Card style={{flex:1}}><Label>ACEPTABLES</Label><Text style={{color:C.green,fontSize:25,fontWeight:'900'}}>{today.filter(o=>o.decision==='ACEPTAR').length}</Text></Card></View>
     <Card><Label>MODO DE FUNCIONAMIENTO</Label><View style={{flexDirection:'row',gap:8}}>{(['ASISTIDO','AUTOMÁTICO'] as Mode[]).map(m=><TouchableOpacity key={m} onPress={()=>setMode(m)} style={{flex:1,padding:12,borderRadius:12,backgroundColor:mode===m?'#16442f':C.panel2,borderWidth:1,borderColor:mode===m?C.green:C.line}}><Text style={{color:mode===m?C.green:C.text,textAlign:'center',fontWeight:'900',fontSize:12}}>{m}</Text></TouchableOpacity>)}</View><Text style={{color:C.muted,marginTop:10,fontSize:12}}>{mode==='ASISTIDO'?'Te recomienda; tú decides si aceptas o rechazas.':'Modo de prueba: evalúa tus reglas, pero no acepta viajes ni controla otras aplicaciones.'}</Text></Card>
