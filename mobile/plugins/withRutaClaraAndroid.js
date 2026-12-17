@@ -5,7 +5,9 @@ module.exports = function withRutaClaraAndroid(config) {
     const manifest = config.modResults.manifest;
     const permissions = [
       'android.permission.POST_NOTIFICATIONS',
-      'android.permission.SYSTEM_ALERT_WINDOW'
+      'android.permission.SYSTEM_ALERT_WINDOW',
+      'android.permission.FOREGROUND_SERVICE',
+      'android.permission.FOREGROUND_SERVICE_SPECIAL_USE'
     ];
     manifest['uses-permission'] = manifest['uses-permission'] || [];
     for (const name of permissions) {
@@ -21,8 +23,15 @@ module.exports = function withRutaClaraAndroid(config) {
       {
         $: {
           'android:name': 'com.rutaclara.android.RutaClaraOverlayService',
-          'android:exported': 'false'
-        }
+          'android:exported': 'false',
+          'android:foregroundServiceType': 'specialUse'
+        },
+        property: [{
+          $: {
+            'android:name': 'android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE',
+            'android:value': 'Mantener visible la ventana flotante solicitada por el conductor para consultar recomendaciones mientras usa otras aplicaciones.'
+          }
+        }]
       },
       {
         $: {
