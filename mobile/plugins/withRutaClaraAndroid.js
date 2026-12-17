@@ -7,7 +7,9 @@ module.exports = function withRutaClaraAndroid(config) {
       'android.permission.POST_NOTIFICATIONS',
       'android.permission.SYSTEM_ALERT_WINDOW',
       'android.permission.FOREGROUND_SERVICE',
-      'android.permission.FOREGROUND_SERVICE_SPECIAL_USE'
+      'android.permission.FOREGROUND_SERVICE_SPECIAL_USE',
+      'android.permission.ACCESS_COARSE_LOCATION',
+      'android.permission.ACCESS_FINE_LOCATION'
     ];
     manifest['uses-permission'] = manifest['uses-permission'] || [];
     for (const name of permissions) {
