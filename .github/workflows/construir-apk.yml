@@ -47,7 +47,20 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleRelease
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
+          for attempt in 1 2 3; do
+            echo "Intento de compilación Android $attempt de 3"
+            if ./gradlew assembleRelease --no-daemon; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Falló la compilación. Limpiando instalación parcial del NDK y caché temporal para reintentar."
+              rm -rf "$SDK_ROOT/ndk/27.1.12297006" "$SDK_ROOT/.temp"
+              sleep 5
+            fi
+          done
+          echo "La compilación falló después de 3 intentos."
+          exit 1
       - name: Guardar APK
         uses: actions/upload-artifact@v4
         with:
