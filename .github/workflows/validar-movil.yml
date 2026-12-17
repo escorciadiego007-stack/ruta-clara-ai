@@ -12,24 +12,45 @@ on:
       - ".github/workflows/validar-movil.yml"
   workflow_dispatch:
 
+concurrency:
+  group: validar-movil-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
   validar:
+    name: Validar proyecto Expo
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: mobile
+    env:
+      CI: "1"
+      EXPO_NO_TELEMETRY: "1"
     steps:
       - name: Descargar código
         uses: actions/checkout@v4
+
       - name: Preparar Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "22.13"
+
+      # El repositorio todavía no incluye package-lock.json; por eso se usa npm install.
       - name: Instalar dependencias
-        run: npm install
+        run: npm install --no-audit --no-fund
+
+      - name: Validar configuración de Expo
+        run: npx expo config --type public
+
       - name: Revisar TypeScript
         run: npm run typecheck
+
       - name: Comprobar versiones de Expo
         run: npx expo install --check
+
       - name: Diagnóstico del proyecto
         run: npx expo-doctor
