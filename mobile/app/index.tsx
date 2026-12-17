@@ -34,6 +34,26 @@ export default function Home() {
  const [fare,setFare]=useState('18000'),[km,setKm]=useState('6.5'),[minutes,setMinutes]=useState('22'),[platform,setPlatform]=useState('Uber');
  const [origin,setOrigin]=useState('Punto de recogida'),[destination,setDestination]=useState('Destino del viaje');
  useEffect(()=>{(async()=>{setSettings(await loadSettings());setOffers(await loadOffers());})();},[]);
+ useEffect(()=>{
+  if(Platform.OS!=='android'||!RutaClaraAndroid)return;
+  let cancelled=false;
+  const startCopilot=async()=>{
+   try{
+    const permissions=await RutaClaraAndroid.getPermissionStatus();
+    if(cancelled)return;
+    setAndroidPermissions(permissions);
+    if(permissions.overlay){
+     await RutaClaraAndroid.showOverlay();
+    }
+   }catch(_e){
+    // Android may deny special access or restrict background startup.
+    // Keep the app usable and let the user configure access in Android settings.
+   }
+  };
+  void startCopilot();
+  return ()=>{cancelled=true;};
+ },[]);
+
  async function refreshAndroid(){
   if(Platform.OS!=='android'||!RutaClaraAndroid)return;
   try{
