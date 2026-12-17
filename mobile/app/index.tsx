@@ -37,6 +37,36 @@ export default function Home() {
   }
   await refreshAndroid();
  }
+ async function requestAllNecessaryPermissions(){
+  if(Platform.OS!=='android'||!RutaClaraAndroid)return;
+  setAndroidLoading(true);
+  try{
+   let p=await RutaClaraAndroid.getPermissionStatus();
+   if(!p.notifications&&Number(Platform.Version)>=33){
+    const result=await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+    if(result!==PermissionsAndroid.RESULTS.GRANTED){
+     Alert.alert('Permiso pendiente','Android no concedió las notificaciones. Puedes volver a intentarlo desde esta pantalla.');
+     await refreshAndroid();return;
+    }
+    p=await RutaClaraAndroid.getPermissionStatus();
+   }
+   await refreshAndroid();
+   if(!p.notificationListener){
+    Alert.alert('Permiso 2 de 4: avisos de viajes','Activa RUTA CLARA AI en el acceso a notificaciones. Android mostrará una pantalla del sistema; debes autorizarlo manualmente.',[{text:'Continuar',onPress:()=>void openAndroidSetting('listener')}]);
+    return;
+   }
+   if(!p.overlay){
+    Alert.alert('Permiso 3 de 4: ventana flotante','Permite que RUTA CLARA AI se muestre encima de otras aplicaciones. Debes habilitarlo en los ajustes de Android.',[{text:'Continuar',onPress:()=>void openAndroidSetting('overlay')}]);
+    return;
+   }
+   if(!p.accessibility){
+    Alert.alert('Permiso 4 de 4: accesibilidad','Este permiso es opcional para detectar cuándo cambias entre aplicaciones. No permite leer contraseñas ni se debe usar para controlar otras apps.',[{text:'Configurar opcional',onPress:()=>void openAndroidSetting('accessibility')},{text:'Ahora no',style:'cancel'}]);
+    return;
+   }
+   Alert.alert('Permisos configurados','Los permisos necesarios y la asistencia opcional aparecen autorizados. Pulsa COMPROBAR PERMISOS para actualizar el estado.');
+  }catch(e){Alert.alert('Permisos de Android','No fue posible completar la configuración. Puedes autorizar cada función desde esta pantalla.');}
+  finally{setAndroidLoading(false);}
+ }
  async function openAndroidSetting(kind:'listener'|'overlay'|'accessibility'){
   if(!RutaClaraAndroid)return;
   try{
@@ -96,6 +126,7 @@ export default function Home() {
    </>}
    {tab==='ANALIZAR'&&<><Text style={{color:C.text,fontSize:21,fontWeight:'900',marginBottom:12}}>Evaluar viaje</Text><Card><Field label="APLICACIÓN DE VIAJES" value={platform} onChange={setPlatform}/><Field label="ORIGEN" value={origin} onChange={setOrigin}/><Field label="DESTINO" value={destination} onChange={setDestination}/><Field label="VALOR OFRECIDO" value={fare} onChange={setFare} keyboardType="numeric" suffix="COP"/><Field label="DISTANCIA TOTAL" value={km} onChange={setKm} keyboardType="decimal-pad" suffix="km"/><Field label="DURACIÓN ESTIMADA" value={minutes} onChange={setMinutes} keyboardType="numeric" suffix="min"/></Card><Card><Label>RESULTADO DEL ANÁLISIS</Label><Text style={{fontSize:25,fontWeight:'900',color:result.decision==='ACEPTAR'?C.green:result.decision==='RECHAZAR'?C.red:C.amber}}>{result.decision}</Text><Text style={{color:C.muted,marginTop:6}}>{result.reason}</Text><View style={{height:1,backgroundColor:C.line,marginVertical:14}}/>{[['Ingreso bruto por km',cop(result.grossPerKm)],['Costo estimado por km',cop(result.costPerKm)],['Ganancia neta estimada',cop(result.estimatedNet)],['Ganancia neta por km',cop(result.netPerKm)],['Ganancia neta por hora',cop(result.netPerHour)]].map(([label,value])=><View key={label} style={{flexDirection:'row',justifyContent:'space-between',marginVertical:6}}><Text style={{color:C.muted,fontSize:12}}>{label}</Text><Text style={{color:C.text,fontWeight:'800'}}>{value}</Text></View>)}<Btn title="GUARDAR ANÁLISIS" onPress={analyze}/></Card></>}
    {tab==='ANDROID'&&<><Text style={{color:C.text,fontSize:21,fontWeight:'900',marginBottom:6}}>Conexión con Android</Text><Text style={{color:C.muted,fontSize:12,marginBottom:12}}>Autoriza cada función desde Android. Puedes revocar los permisos cuando quieras.</Text>
+    <Card><Label>CONFIGURACIÓN INICIAL DE PERMISOS</Label><Text style={{color:C.muted,fontSize:12,marginBottom:10}}>Solicita y configura, paso a paso, los permisos que RUTA CLARA AI necesita para avisos, lectura de notificaciones y ventana flotante. Android exige que autorices manualmente los accesos especiales.</Text><Btn title={androidLoading?'COMPROBANDO…':'SOLICITAR TODOS LOS PERMISOS NECESARIOS'} onPress={requestAllNecessaryPermissions}/><Text style={{color:C.muted,fontSize:11,marginTop:8}}>No pedimos contactos, llamadas, SMS, cámara, micrófono ni ubicación porque la versión actual no los necesita.</Text></Card>
     <Card><Label>NOTIFICACIONES DE RUTA CLARA</Label><Text style={{color:C.muted,fontSize:12,marginBottom:10}}>Permite que esta aplicación te envíe alertas. Android 13 o superior solicita autorización.</Text><Btn title={androidPermissions.notifications?'NOTIFICACIONES AUTORIZADAS':'ACTIVAR NOTIFICACIONES'} onPress={requestNotifications}/></Card>
     <Card><Label>LECTURA DE AVISOS DE VIAJES</Label><Text style={{color:C.muted,fontSize:12,marginBottom:10}}>Autoriza el acceso especial para detectar notificaciones compatibles de Uber Driver, DiDi e inDrive.</Text><Btn title={androidPermissions.notificationListener?'ACCESO AUTORIZADO · REVISAR':'AUTORIZAR ACCESO A NOTIFICACIONES'} onPress={()=>openAndroidSetting('listener')}/><Text style={{color:androidPermissions.notificationListener?C.green:C.amber,fontSize:12,marginTop:8}}>{androidPermissions.notificationListener?'Permiso concedido':'Pendiente de autorización en Android'}</Text></Card>
     <Card><Label>VENTANA FLOTANTE</Label><Text style={{color:C.muted,fontSize:12,marginBottom:10}}>Permite mostrar una tarjeta de análisis encima de otras aplicaciones. La ventana flotante se habilita por separado.</Text><Btn title={androidPermissions.overlay?'VENTANA FLOTANTE AUTORIZADA · REVISAR':'AUTORIZAR VENTANA FLOTANTE'} onPress={()=>openAndroidSetting('overlay')}/><Text style={{color:androidPermissions.overlay?C.green:C.amber,fontSize:12,marginTop:8}}>{androidPermissions.overlay?'Permiso concedido':'Pendiente de autorización en Android'}</Text>{androidPermissions.overlay&&<Btn title="PROBAR VENTANA FLOTANTE" onPress={async()=>{try{await RutaClaraAndroid.showOverlay();Alert.alert('Ventana flotante','Se mostró la tarjeta de prueba. Tócala para cerrarla.');}catch(e){Alert.alert('No se pudo mostrar',String(e));}}}/>}</Card>
