@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import * as Speech from 'expo-speech';
-import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, AppState, PermissionsAndroid, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { requireNativeModule } from 'expo-modules-core';
 import { Card, Label, Btn, Field, C } from '../src/components/UI';
 import { DriverSettings, Offer, DEFAULT_SETTINGS } from '../src/lib/types';
 import { evaluateOffer, cop } from '../src/lib/profitability';
@@ -8,13 +9,52 @@ import { loadSettings, saveSettings, loadOffers, saveOffers } from '../src/lib/s
 
 type Tab = 'INICIO' | 'ANALIZAR' | 'HISTORIAL' | 'AJUSTES';
 type Mode = 'ASISTIDO' | 'AUTOMÁTICO';
+type AndroidPermissions = { notifications:boolean; notificationListener:boolean; overlay:boolean; accessibility:boolean };
+type CapturedNotice = { packageName:string; title:string; text:string; receivedAt:number };
+const RutaClaraAndroid = Platform.OS === 'android' ? requireNativeModule<any>('RutaClaraAndroid') : null;
 export default function Home() {
  const [tab,setTab]=useState<Tab>('INICIO'),[mode,setMode]=useState<Mode>('ASISTIDO');
  const [voiceActive,setVoiceActive]=useState(false);
+ const [androidPermissions,setAndroidPermissions]=useState<AndroidPermissions>({notifications:false,notificationListener:false,overlay:false,accessibility:false});
+ const [capturedNotices,setCapturedNotices]=useState<CapturedNotice[]>([]);
+ const [androidLoading,setAndroidLoading]=useState(false);
  const [settings,setSettings]=useState<DriverSettings>(DEFAULT_SETTINGS),[offers,setOffers]=useState<Offer[]>([]);
  const [fare,setFare]=useState('18000'),[km,setKm]=useState('6.5'),[minutes,setMinutes]=useState('22'),[platform,setPlatform]=useState('Uber');
  const [origin,setOrigin]=useState('Punto de recogida'),[destination,setDestination]=useState('Destino del viaje');
  useEffect(()=>{(async()=>{setSettings(await loadSettings());setOffers(await loadOffers());})();},[]);
+ async function refreshAndroid(){
+  if(Platform.OS!=='android'||!RutaClaraAndroid)return;
+  try{
+   const [p,n]=await Promise.all([RutaClaraAndroid.getPermissionStatus(),RutaClaraAndroid.getCapturedNotifications()]);
+   setAndroidPermissions(p);setCapturedNotices(n);
+  }catch(e){Alert.alert('Conexión Android','No fue posible consultar los permisos en este dispositivo.');}
+ }
+ async function requestNotifications(){
+  if(Platform.OS!=='android')return;
+  if(Number(Platform.Version)>=33){
+   const result=await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+   Alert.alert('Notificaciones',result===PermissionsAndroid.RESULTS.GRANTED?'Permiso concedido.':'El permiso no fue concedido.');
+  }
+  await refreshAndroid();
+ }
+ async function openAndroidSetting(kind:'listener'|'overlay'|'accessibility'){
+  if(!RutaClaraAndroid)return;
+  try{
+   if(kind==='listener')await RutaClaraAndroid.openNotificationListenerSettings();
+   if(kind==='overlay')await RutaClaraAndroid.openOverlaySettings();
+   if(kind==='accessibility')await RutaClaraAndroid.openAccessibilitySettings();
+  }catch(e){Alert.alert('No se pudo abrir Ajustes','Abre los permisos desde los ajustes de Android.');}
+ }
+ async function refreshNotices(){
+  setAndroidLoading(true);await refreshAndroid();setAndroidLoading(false);
+ }
+ useEffect(()=>{
+  if(tab==='ANDROID')void refreshAndroid();
+ },[tab]);
+ useEffect(()=>{
+  const sub=AppState.addEventListener('change',state=>{if(state==='active'&&tab==='ANDROID')void refreshAndroid();});
+  return ()=>sub.remove();
+ },[tab]);
  const result=useMemo(()=>evaluateOffer({fare:Number(fare)||0,km:Number(km)||0.01,minutes:Number(minutes)||1},settings),[fare,km,minutes,settings]);
  const today=offers.filter(o=>new Date(o.createdAt).toDateString()===new Date().toDateString());
  const net=today.filter(o=>o.decision==='ACEPTAR'&&!o.reason.startsWith('SIMULACIÓN:')).reduce((a,o)=>a+o.estimatedNet,0);
@@ -43,7 +83,7 @@ export default function Home() {
   }
  }
  async function update<K extends keyof DriverSettings>(key:K,value:string){const next={...settings,[key]:Number(value)||0};setSettings(next);await saveSettings(next);}
- const tabs:Tab[]=['INICIO','ANALIZAR','HISTORIAL','AJUSTES'];
+ const tabs:Tab[]=['INICIO','ANALIZAR','HISTORIAL','AJUSTES','ANDROID' as Tab];
  return <View style={{flex:1,backgroundColor:C.bg}}>
   <View style={{paddingHorizontal:20,paddingTop:20,paddingBottom:12}}><Text style={{color:C.green,fontSize:11,fontWeight:'900',letterSpacing:2}}>COPILOTO DEL CONDUCTOR</Text><Text style={{color:C.text,fontSize:25,fontWeight:'900'}}>RUTA CLARA AI</Text></View>
   <ScrollView contentContainerStyle={{paddingHorizontal:18,paddingBottom:24}}>
@@ -55,6 +95,16 @@ export default function Home() {
     <Btn title="ANALIZAR UNA OFERTA" onPress={()=>setTab('ANALIZAR')}/>
    </>}
    {tab==='ANALIZAR'&&<><Text style={{color:C.text,fontSize:21,fontWeight:'900',marginBottom:12}}>Evaluar viaje</Text><Card><Field label="APLICACIÓN DE VIAJES" value={platform} onChange={setPlatform}/><Field label="ORIGEN" value={origin} onChange={setOrigin}/><Field label="DESTINO" value={destination} onChange={setDestination}/><Field label="VALOR OFRECIDO" value={fare} onChange={setFare} keyboardType="numeric" suffix="COP"/><Field label="DISTANCIA TOTAL" value={km} onChange={setKm} keyboardType="decimal-pad" suffix="km"/><Field label="DURACIÓN ESTIMADA" value={minutes} onChange={setMinutes} keyboardType="numeric" suffix="min"/></Card><Card><Label>RESULTADO DEL ANÁLISIS</Label><Text style={{fontSize:25,fontWeight:'900',color:result.decision==='ACEPTAR'?C.green:result.decision==='RECHAZAR'?C.red:C.amber}}>{result.decision}</Text><Text style={{color:C.muted,marginTop:6}}>{result.reason}</Text><View style={{height:1,backgroundColor:C.line,marginVertical:14}}/>{[['Ingreso bruto por km',cop(result.grossPerKm)],['Costo estimado por km',cop(result.costPerKm)],['Ganancia neta estimada',cop(result.estimatedNet)],['Ganancia neta por km',cop(result.netPerKm)],['Ganancia neta por hora',cop(result.netPerHour)]].map(([label,value])=><View key={label} style={{flexDirection:'row',justifyContent:'space-between',marginVertical:6}}><Text style={{color:C.muted,fontSize:12}}>{label}</Text><Text style={{color:C.text,fontWeight:'800'}}>{value}</Text></View>)}<Btn title="GUARDAR ANÁLISIS" onPress={analyze}/></Card></>}
+   {tab==='ANDROID'&&<><Text style={{color:C.text,fontSize:21,fontWeight:'900',marginBottom:6}}>Conexión con Android</Text><Text style={{color:C.muted,fontSize:12,marginBottom:12}}>Autoriza cada función desde Android. Puedes revocar los permisos cuando quieras.</Text>
+    <Card><Label>NOTIFICACIONES DE RUTA CLARA</Label><Text style={{color:C.muted,fontSize:12,marginBottom:10}}>Permite que esta aplicación te envíe alertas. Android 13 o superior solicita autorización.</Text><Btn title={androidPermissions.notifications?'NOTIFICACIONES AUTORIZADAS':'ACTIVAR NOTIFICACIONES'} onPress={requestNotifications}/></Card>
+    <Card><Label>LECTURA DE AVISOS DE VIAJES</Label><Text style={{color:C.muted,fontSize:12,marginBottom:10}}>Autoriza el acceso especial para detectar notificaciones compatibles de Uber Driver, DiDi e inDrive.</Text><Btn title={androidPermissions.notificationListener?'ACCESO AUTORIZADO · REVISAR':'AUTORIZAR ACCESO A NOTIFICACIONES'} onPress={()=>openAndroidSetting('listener')}/><Text style={{color:androidPermissions.notificationListener?C.green:C.amber,fontSize:12,marginTop:8}}>{androidPermissions.notificationListener?'Permiso concedido':'Pendiente de autorización en Android'}</Text></Card>
+    <Card><Label>VENTANA FLOTANTE</Label><Text style={{color:C.muted,fontSize:12,marginBottom:10}}>Permite mostrar una tarjeta de análisis encima de otras aplicaciones. La ventana flotante se habilita por separado.</Text><Btn title={androidPermissions.overlay?'VENTANA FLOTANTE AUTORIZADA · REVISAR':'AUTORIZAR VENTANA FLOTANTE'} onPress={()=>openAndroidSetting('overlay')}/><Text style={{color:androidPermissions.overlay?C.green:C.amber,fontSize:12,marginTop:8}}>{androidPermissions.overlay?'Permiso concedido':'Pendiente de autorización en Android'}</Text></Card>
+    <Card><Label>ASISTENCIA DE ACCESIBILIDAD</Label><Text style={{color:C.muted,fontSize:12,marginBottom:10}}>Servicio opcional y limitado a detectar cambios de aplicación. No lee el contenido de la pantalla ni contraseñas.</Text><Btn title={androidPermissions.accessibility?'ACCESIBILIDAD AUTORIZADA · REVISAR':'CONFIGURAR ACCESIBILIDAD'} onPress={()=>openAndroidSetting('accessibility')}/><Text style={{color:androidPermissions.accessibility?C.green:C.amber,fontSize:12,marginTop:8}}>{androidPermissions.accessibility?'Permiso concedido':'Pendiente de autorización en Android'}</Text></Card>
+    <Card><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Label>AVISOS DETECTADOS</Label><TouchableOpacity onPress={refreshNotices}><Text style={{color:C.green,fontWeight:'900'}}>{androidLoading?'ACTUALIZANDO…':'ACTUALIZAR'}</Text></TouchableOpacity></View>
+    {capturedNotices.length?capturedNotices.map((n,i)=><View key={String(n.receivedAt)+i} style={{paddingVertical:9,borderBottomWidth:i===capturedNotices.length-1?0:1,borderBottomColor:C.line}}><Text style={{color:C.green,fontSize:11,fontWeight:'900'}}>{n.packageName}</Text><Text style={{color:C.text,fontWeight:'800',marginTop:3}}>{n.title||'Aviso de viaje'}</Text><Text style={{color:C.muted,fontSize:12,marginTop:3}}>{n.text}</Text><Text style={{color:C.muted,fontSize:10,marginTop:4}}>{new Date(n.receivedAt).toLocaleString('es-CO')}</Text></View>):<Text style={{color:C.muted,fontSize:12}}>Todavía no hay avisos compatibles. Autoriza el acceso y pulsa actualizar después de recibir una oferta.</Text>}
+    <Text style={{color:C.muted,fontSize:11,marginTop:10}}>La información se muestra tal como aparece en la notificación. El análisis automático de cada formato de oferta se incorporará después de validar los avisos reales.</Text></Card>
+    <Btn title="COMPROBAR PERMISOS" onPress={refreshAndroid}/>
+   </>}
    {tab==='HISTORIAL'&&<><Text style={{color:C.text,fontSize:21,fontWeight:'900',marginBottom:12}}>Historial de ofertas</Text>{offers.length?offers.map(o=><Card key={o.id}><Text style={{color:C.text,fontWeight:'800'}}>{o.platform} · {o.origin} → {o.destination}</Text><Text style={{color:C.muted,marginTop:6}}>{new Date(o.createdAt).toLocaleString('es-CO')} · {o.km} km · {cop(o.fare)}</Text><Text style={{color:o.decision==='ACEPTAR'?C.green:o.decision==='RECHAZAR'?C.red:C.amber,fontWeight:'900',marginTop:6}}>{o.decision} · Neto: {cop(o.estimatedNet)}</Text><Text style={{color:C.muted,fontSize:12,marginTop:5}}>{o.reason}</Text></Card>):<Card><Text style={{color:C.muted}}>Tu historial aparecerá aquí después del primer análisis.</Text></Card>}</>}
    {tab==='AJUSTES'&&<><Text style={{color:C.text,fontSize:21,fontWeight:'900',marginBottom:12}}>Tu rentabilidad</Text><Card><Field label="MÍNIMO DE INGRESO BRUTO POR KM" value={String(settings.minimumPerKm)} onChange={v=>update('minimumPerKm',v)} keyboardType="numeric" suffix="COP/km"/><Field label="PRECIO DEL COMBUSTIBLE" value={String(settings.fuelPrice)} onChange={v=>update('fuelPrice',v)} keyboardType="numeric" suffix="COP/L"/><Field label="RENDIMIENTO DEL VEHÍCULO" value={String(settings.kmPerLiter)} onChange={v=>update('kmPerLiter',v)} keyboardType="decimal-pad" suffix="km/L"/><Field label="MANTENIMIENTO POR KM" value={String(settings.maintenancePerKm)} onChange={v=>update('maintenancePerKm',v)} keyboardType="numeric" suffix="COP/km"/><Field label="OTROS COSTOS POR KM" value={String(settings.otherCostPerKm)} onChange={v=>update('otherCostPerKm',v)} keyboardType="numeric" suffix="COP/km"/><Field label="OBJETIVO DE GANANCIA NETA POR HORA" value={String(settings.targetNetPerHour)} onChange={v=>update('targetNetPerHour',v)} keyboardType="numeric" suffix="COP/h"/></Card><Text style={{color:C.muted,fontSize:12}}>Los cálculos son estimaciones. Ajusta los costos a tu vehículo y gastos reales.</Text></>}
   </ScrollView>
