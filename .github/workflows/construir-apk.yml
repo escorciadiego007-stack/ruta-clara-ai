@@ -28,6 +28,19 @@ jobs:
           java-version: "17"
       - name: Instalar dependencias
         run: npm install
+      - name: Evitar descarga externa de toolchains Foojay
+        run: |
+          FILE="node_modules/@react-native/gradle-plugin/settings.gradle.kts"
+          if [ -f "$FILE" ]; then
+            sed -i '/org\.gradle\.toolchains\.foojay-resolver-convention/d' "$FILE"
+            if grep -q 'foojay-resolver-convention' "$FILE"; then
+              echo "No se pudo desactivar el resolvedor Foojay"
+              exit 1
+            fi
+            echo "Foojay desactivado: el flujo ya instala y configura Java 17."
+          else
+            echo "No se encontró el archivo Foojay; se continúa con la configuración normal."
+          fi
       - name: Generar proyecto Android
         run: npx expo prebuild --platform android --non-interactive
       - name: Compilar APK de prueba
