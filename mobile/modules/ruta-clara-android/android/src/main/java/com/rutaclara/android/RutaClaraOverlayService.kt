@@ -43,7 +43,9 @@ class RutaClaraOverlayService : Service() {
     if (!android.provider.Settings.canDrawOverlays(this)) { stopSelf(); return }
     windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
     showPanel()
-    val filter = IntentFilter("com.rutaclara.android.NEW_NOTICE")
+    val filter = IntentFilter("com.rutaclara.android.NEW_NOTICE").apply {
+      addAction("com.rutaclara.android.SCREEN_UPDATED")
+    }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) registerReceiver(noticeReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
     else @Suppress("DEPRECATION") registerReceiver(noticeReceiver, filter)
     receiverRegistered = true
@@ -59,6 +61,8 @@ class RutaClaraOverlayService : Service() {
   private fun isPaused() = prefs.getBoolean("copilot_paused", false)
 
   private fun latestNoticeText(): String = try {
+    val screen = prefs.getString("lastScreenText", "") ?: ""
+    if (screen.isNotBlank()) return "PANTALLA DETECTADA:\\n" + screen.take(700)
     val raw = prefs.getString("items", "[]") ?: "[]"
     val arr = JSONArray(raw)
     if (arr.length() > 0) {
@@ -68,8 +72,8 @@ class RutaClaraOverlayService : Service() {
   } catch (_: Exception) { "Esperando una oferta compatible…" }
 
   private fun refreshPanelText() {
-    statusView?.text = if (isPaused()) "ESTADO: EN PAUSA" else "ESTADO: ACTIVA"
-    noticeView?.text = if (isPaused()) "Análisis pausado. Pulsa REANUDAR cuando estés listo." else latestNoticeText()
+    statusView?.text = if (!prefs.getBoolean("copilot_active", false)) "ESTADO: DESACTIVADA" else if (isPaused()) "ESTADO: EN PAUSA" else "ESTADO: LEYENDO OFERTA"
+    noticeView?.text = if (isPaused()) "Lectura detenida. El flotante sigue visible." else latestNoticeText()
   }
 
   private fun makeButton(label: String, action: () -> Unit): TextView = TextView(this).apply {
@@ -102,7 +106,11 @@ class RutaClaraOverlayService : Service() {
     val resume = makeButton("REANUDAR") { prefs.edit().putBoolean("copilot_paused", false).apply(); refreshPanelText() }
     val resumeParams = LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = 8 }
     actions.addView(resume, resumeParams)
-    val close = makeButton("CERRAR") { stopSelf() }
+    val close = makeButton("DESACTIVAR") {
+      prefs.edit().putBoolean("copilot_active", false).putBoolean("copilot_paused", false)
+        .remove("lastScreenText").remove("lastScreenPackage").apply()
+      stopSelf()
+    }
     root.addView(heading); root.addView(statusView); root.addView(noticeView); root.addView(actions)
     root.addView(close, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 8 })
     panel = root
