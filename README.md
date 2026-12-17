@@ -5,7 +5,8 @@ Copiloto en español para ayudar a conductores a evaluar la rentabilidad de ofer
 ## Estado del proyecto
 
 - **Vista web inicial:** interfaz adaptable en `index.html`, con análisis manual, ajustes, historial local, selección de modo y saludo hablado.
-- **Base móvil recuperada:** código Expo/React Native conservado en `mobile/`.
+- **Base móvil:** aplicación Expo/React Native en `mobile/`, con panel de jornada, análisis manual, costos configurables, historial local y saludo de voz en español.
+- **Validación automática:** TypeScript, compatibilidad de dependencias Expo y diagnóstico Expo Doctor aprobados en GitHub Actions (17 de diciembre de 2026).
 - **Modo asistido:** recomienda aceptar, rechazar o revisar; la decisión queda en manos del conductor.
 - **Modo automático:** en esta etapa solo simula reglas. No pulsa botones ni acepta viajes en Uber, DiDi o inDrive.
 - **Integración con plataformas:** pendiente de validar APIs oficiales, permisos y condiciones de uso. No se debe automatizar la interacción con otras aplicaciones sin compatibilidad y autorización.
@@ -17,7 +18,7 @@ Abre `index.html` en un navegador moderno. Los ajustes y el historial se guardan
 
 ## Base móvil
 
-Consulta `mobile/README.md`. La app móvil todavía requiere pruebas de compilación y desarrollo de servicios nativos antes de distribuirse.
+Consulta `mobile/README.md`. La revisión automática de dependencias y tipos ya pasa. Aún falta ejecutar una compilación Android (APK) y probarla en un teléfono real antes de distribuirla.
 
 ## Publicación de la vista web
 
