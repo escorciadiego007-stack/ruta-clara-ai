@@ -75,6 +75,20 @@ class RutaClaraAndroidModule : Module() {
       }
     }
 
+    AsyncFunction("activateCopilot") {
+      val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
+      if (!Settings.canDrawOverlays(context)) throw Exception("Autoriza primero la ventana flotante")
+      val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+      if (!enabled.contains(context.packageName + "/com.rutaclara.android.RutaClaraAccessibilityService")) {
+        throw Exception("Activa primero la asistencia de accesibilidad de RUTA CLARA AI en Ajustes de Android")
+      }
+      context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE).edit()
+        .putBoolean("copilot_active", true).putBoolean("copilot_paused", false).apply()
+      val intent = Intent(context, RutaClaraOverlayService::class.java)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent) else context.startService(intent)
+      true
+    }
+
     AsyncFunction("showOverlay") {
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
       if (!Settings.canDrawOverlays(context)) throw Exception("Primero autoriza la ventana flotante en Android")
@@ -84,7 +98,6 @@ class RutaClaraAndroidModule : Module() {
       true
     }
 
-
     AsyncFunction("pauseCopilot") {
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
       context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE).edit().putBoolean("copilot_paused", true).apply()
@@ -93,7 +106,9 @@ class RutaClaraAndroidModule : Module() {
 
     AsyncFunction("resumeCopilot") {
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
-      context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE).edit().putBoolean("copilot_paused", false).apply()
+      val prefs = context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE)
+      if (!prefs.getBoolean("copilot_active", false)) throw Exception("Primero activa RUTA CLARA AI")
+      prefs.edit().putBoolean("copilot_paused", false).apply()
       val intent = Intent(context, RutaClaraOverlayService::class.java)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent) else context.startService(intent)
       true
@@ -102,7 +117,27 @@ class RutaClaraAndroidModule : Module() {
     AsyncFunction("getCopilotStatus") {
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
       val prefs = context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE)
-      mapOf("paused" to prefs.getBoolean("copilot_paused", false), "overlayPermission" to Settings.canDrawOverlays(context))
+      val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+      mapOf(
+        "active" to prefs.getBoolean("copilot_active", false),
+        "paused" to prefs.getBoolean("copilot_paused", false),
+        "overlayPermission" to Settings.canDrawOverlays(context),
+        "accessibility" to enabled.contains(context.packageName + "/com.rutaclara.android.RutaClaraAccessibilityService"),
+        "lastScreenPackage" to (prefs.getString("lastScreenPackage", "") ?: ""),
+        "lastScreenText" to (prefs.getString("lastScreenText", "") ?: "")
+      )
+    }
+
+    AsyncFunction("deactivateCopilot") {
+      val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
+      context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE).edit()
+        .putBoolean("copilot_active", false)
+        .putBoolean("copilot_paused", false)
+        .remove("lastScreenText")
+        .remove("lastScreenPackage")
+        .apply()
+      context.stopService(Intent(context, RutaClaraOverlayService::class.java))
+      true
     }
 
     AsyncFunction("hideOverlay") {
