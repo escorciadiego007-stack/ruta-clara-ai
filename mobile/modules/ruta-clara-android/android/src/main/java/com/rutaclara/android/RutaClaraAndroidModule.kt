@@ -1,0 +1,68 @@
+package com.rutaclara.android
+
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import android.net.Uri
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import org.json.JSONArray
+
+class RutaClaraAndroidModule : Module() {
+  override fun definition() = ModuleDefinition {
+    Name("RutaClaraAndroid")
+
+    AsyncFunction("getPermissionStatus") {
+      val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
+      val enabledListeners = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") ?: ""
+      val listenerEnabled = enabledListeners.contains(context.packageName)
+      val overlayEnabled = Settings.canDrawOverlays(context)
+      val enabledAccessibility = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+      val accessibilityEnabled = enabledAccessibility.contains(context.packageName + "/")
+      mapOf(
+        "notificationListener" to listenerEnabled,
+        "overlay" to overlayEnabled,
+        "accessibility" to accessibilityEnabled,
+        "notifications" to (android.os.Build.VERSION.SDK_INT < 33 || context.checkSelfPermission("android.permission.POST_NOTIFICATIONS") == android.content.pm.PackageManager.PERMISSION_GRANTED)
+      )
+    }
+
+    AsyncFunction("openNotificationListenerSettings") {
+      val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
+      context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    AsyncFunction("openOverlaySettings") {
+      val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
+      val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName))
+      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      context.startActivity(intent)
+    }
+
+    AsyncFunction("openAccessibilitySettings") {
+      val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
+      context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    AsyncFunction("getCapturedNotifications") {
+      val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
+      val raw = context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE).getString("items", "[]") ?: "[]"
+      val array = JSONArray(raw)
+      (0 until array.length()).map { i ->
+        val item = array.getJSONObject(i)
+        mapOf(
+          "packageName" to item.optString("packageName"),
+          "title" to item.optString("title"),
+          "text" to item.optString("text"),
+          "receivedAt" to item.optLong("receivedAt")
+        )
+      }
+    }
+
+    AsyncFunction("clearCapturedNotifications") {
+      val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
+      context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE).edit().putString("items", "[]").apply()
+      true
+    }
+  }
+}
