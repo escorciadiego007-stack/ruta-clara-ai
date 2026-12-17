@@ -18,8 +18,17 @@ class RutaClaraAccessibilityService : AccessibilityService() {
   )
   private val prefs by lazy { getSharedPreferences("ruta_clara_notifications", MODE_PRIVATE) }
 
+
+  companion object {
+    @Volatile private var activeService: RutaClaraAccessibilityService? = null
+    fun executeVisibleAction(action: String, value: String? = null): Boolean {
+      return activeService?.performVisibleAction(action, value) ?: false
+    }
+  }
+
   override fun onServiceConnected() {
     super.onServiceConnected()
+    activeService = this
     serviceInfo = serviceInfo.apply {
       eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
         AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
@@ -28,6 +37,81 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       notificationTimeout = 250
       flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
     }
+  }
+
+  /**
+   * Acción segura por etiqueta exacta: solo actúa si encuentra un único control
+   * visible, dentro de una app autorizada y con el copiloto activo y sin pausa.
+   * No usa coordenadas ni hace clics aproximados.
+   */
+  private fun performVisibleAction(action: String, value: String?): Boolean {
+    if (!prefs.getBoolean("copilot_active", false) || prefs.getBoolean("copilot_paused", false)) return false
+    val root = rootInActiveWindow ?: return false
+    val pkg = root.packageName?.toString() ?: return false
+    if (pkg !in supportedPackages) return false
+
+    if (action == "SET_OFFER_AMOUNT") {
+      val amount = value?.trim().orEmpty()
+      if (amount.isBlank()) return false
+      val fields = mutableListOf<AccessibilityNodeInfo>()
+      collectEditableFields(root, fields, 0)
+      if (fields.size != 1) return false
+      return fields[0].performAction(
+        AccessibilityNodeInfo.ACTION_SET_TEXT,
+        android.os.Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, amount) }
+      )
+    }
+
+    val labels = when (action) {
+      "ACCEPT" -> setOf("aceptar", "aceptar viaje", "confirmar viaje")
+      "REJECT" -> setOf("rechazar", "rechazar viaje", "no gracias")
+      "MAKE_OFFER" -> setOf("ofertar", "hacer oferta", "enviar oferta")
+      else -> return false
+    }
+    val matches = mutableListOf<AccessibilityNodeInfo>()
+    collectExactActionTargets(root, labels, matches, 0)
+    if (matches.size != 1) return false
+    return matches[0].performAction(AccessibilityNodeInfo.ACTION_CLICK)
+  }
+
+  private fun collectExactActionTargets(
+    node: AccessibilityNodeInfo?,
+    labels: Set<String>,
+    out: MutableList<AccessibilityNodeInfo>,
+    depth: Int
+  ) {
+    if (node == null || depth > 18 || out.size > 1) return
+    val text = node.text?.toString()?.trim()?.lowercase().orEmpty()
+    val description = node.contentDescription?.toString()?.trim()?.lowercase().orEmpty()
+    if ((text in labels || description in labels) && node.isVisibleToUser) {
+      var target = node
+      var parent = node.parent
+      var hops = 0
+      while (parent != null && !target.isClickable && hops < 4) {
+        target = parent
+        parent = parent.parent
+        hops++
+      }
+      if (target.isClickable) out.add(target)
+    }
+    for (i in 0 until node.childCount) {
+      if (out.size > 1) break
+      try { collectExactActionTargets(node.getChild(i), labels, out, depth + 1) } catch (_: Exception) { }
+    }
+  }
+
+  private fun collectEditableFields(node: AccessibilityNodeInfo?, out: MutableList<AccessibilityNodeInfo>, depth: Int) {
+    if (node == null || depth > 18 || out.size > 1) return
+    if (node.isVisibleToUser && node.isEditable && node.className?.toString()?.contains("EditText", true) == true) out.add(node)
+    for (i in 0 until node.childCount) {
+      if (out.size > 1) break
+      try { collectEditableFields(node.getChild(i), out, depth + 1) } catch (_: Exception) { }
+    }
+  }
+
+  override fun onDestroy() {
+    if (activeService === this) activeService = null
+    super.onDestroy()
   }
 
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {
