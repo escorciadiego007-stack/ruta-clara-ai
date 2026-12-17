@@ -84,6 +84,27 @@ class RutaClaraAndroidModule : Module() {
       true
     }
 
+
+    AsyncFunction("pauseCopilot") {
+      val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
+      context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE).edit().putBoolean("copilot_paused", true).apply()
+      true
+    }
+
+    AsyncFunction("resumeCopilot") {
+      val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
+      context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE).edit().putBoolean("copilot_paused", false).apply()
+      val intent = Intent(context, RutaClaraOverlayService::class.java)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent) else context.startService(intent)
+      true
+    }
+
+    AsyncFunction("getCopilotStatus") {
+      val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
+      val prefs = context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE)
+      mapOf("paused" to prefs.getBoolean("copilot_paused", false), "overlayPermission" to Settings.canDrawOverlays(context))
+    }
+
     AsyncFunction("hideOverlay") {
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
       context.stopService(Intent(context, RutaClaraOverlayService::class.java))
