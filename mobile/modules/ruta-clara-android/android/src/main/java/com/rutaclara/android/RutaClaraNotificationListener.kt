@@ -2,7 +2,8 @@ package com.rutaclara.android
 
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
-import android.os.Build\nimport android.content.Intent
+import android.os.Build
+import android.content.Intent
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -20,6 +21,7 @@ class RutaClaraNotificationListener : NotificationListenerService() {
     val next = JSONArray()
     next.put(JSONObject().put("packageName", pkg).put("title", title).put("text", text).put("receivedAt", System.currentTimeMillis()))
     for (i in 0 until minOf(old.length(), 19)) next.put(old.getJSONObject(i))
-    prefs.edit().putString("items", next.toString()).apply()\n    sendBroadcast(Intent("com.rutaclara.android.NEW_NOTICE").setPackage(packageName))
+    prefs.edit().putString("items", next.toString()).apply()
+    sendBroadcast(Intent("com.rutaclara.android.NEW_NOTICE").setPackage(packageName))
   }
 }
