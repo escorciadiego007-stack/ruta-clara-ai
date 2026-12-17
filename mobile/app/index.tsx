@@ -33,8 +33,7 @@ export default function Home() {
   const r=evaluateOffer({fare:f,km:k,minutes:m},settings);
   const base:Offer={id:Date.now().toString(),origin,destination,km:k,minutes:m,fare:f,platform:'Manual',createdAt:new Date().toISOString(),decision:r.decision,grossPerKm:r.grossPerKm,estimatedNet:r.estimatedNet,netPerKm:r.netPerKm,reason:r.reason};
   if(mode==='AUTOMÁTICO'){
-   Alert.alert('Simulación automática', 'Regla evaluada: '+r.decision+'. '+r.reason+'\\nNo se acepta ni rechaza ningún viaje real.');
-   await persistOffer(base);
+   await persistOffer({...base,reason:'SIMULACIÓN: '+r.reason+' No se acepta ni rechaza ningún viaje real.'});
   } else {
    Alert.alert('Recomendación: '+r.decision, r.reason+'\\nNeto estimado: '+cop(r.estimatedNet)+'\\n\\nLa decisión final es tuya.',[
     {text:'Yo acepto',onPress:()=>{void persistOffer({...base,decision:'ACEPTAR',reason:'Decisión confirmada por el conductor. Recomendación: '+r.decision+'.'});}},
