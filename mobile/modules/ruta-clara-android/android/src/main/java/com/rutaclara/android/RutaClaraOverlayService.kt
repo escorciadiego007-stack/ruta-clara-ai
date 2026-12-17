@@ -5,6 +5,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
@@ -18,6 +21,10 @@ class RutaClaraOverlayService : Service() {
   private var windowManager: WindowManager? = null
   private var panel: TextView? = null
   private val channelId = "ruta_clara_overlay"
+  private var receiverRegistered = false
+  private val noticeReceiver = object : BroadcastReceiver() {
+    override fun onReceive(context: Context?, intent: Intent?) { refreshPanelText() }
+  }
 
   override fun onCreate() {
     super.onCreate()
@@ -37,6 +44,10 @@ class RutaClaraOverlayService : Service() {
     if (!android.provider.Settings.canDrawOverlays(this)) { stopSelf(); return }
     windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
     showPanel()
+    val filter = IntentFilter("com.rutaclara.android.NEW_NOTICE")
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) registerReceiver(noticeReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+    else @Suppress("DEPRECATION") registerReceiver(noticeReceiver, filter)
+    receiverRegistered = true
   }
 
   private fun createNotificationChannel() {
@@ -48,24 +59,28 @@ class RutaClaraOverlayService : Service() {
     }
   }
 
-  private fun showPanel() {
-    val latest = try {
-      val raw = getSharedPreferences("ruta_clara_notifications", MODE_PRIVATE).getString("items", "[]") ?: "[]"
-      val arr = JSONArray(raw)
-      if (arr.length() > 0) {
-        val item = arr.getJSONObject(0)
-        (item.optString("title") + "\n" + item.optString("text")).take(260)
-      } else "Esperando una oferta compatible…"
-    } catch (_: Exception) { "Esperando una oferta compatible…" }
+  private fun latestNoticeText(): String = try {
+    val raw = getSharedPreferences("ruta_clara_notifications", MODE_PRIVATE).getString("items", "[]") ?: "[]"
+    val arr = JSONArray(raw)
+    if (arr.length() > 0) {
+      val item = arr.getJSONObject(0)
+      (item.optString("title") + "\n" + item.optString("text")).take(260)
+    } else "Esperando una oferta compatible…"
+  } catch (_: Exception) { "Esperando una oferta compatible…" }
 
+  private fun refreshPanelText() {
+    panel?.text = "RUTA CLARA AI\n" + latestNoticeText() + "\nToca para cerrar"
+  }
+
+  private fun showPanel() {
     panel = TextView(this).apply {
-      text = "RUTA CLARA AI\n$latest\nToca para cerrar"
       setTextColor(Color.WHITE)
       textSize = 14f
       setPadding(28, 22, 28, 22)
       setBackgroundColor(Color.rgb(16, 45, 39))
       setOnClickListener { stopSelf() }
     }
+    refreshPanelText()
     val params = WindowManager.LayoutParams(
       WindowManager.LayoutParams.WRAP_CONTENT,
       WindowManager.LayoutParams.WRAP_CONTENT,
@@ -79,6 +94,7 @@ class RutaClaraOverlayService : Service() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
   override fun onDestroy() {
+    if (receiverRegistered) { try { unregisterReceiver(noticeReceiver) } catch (_: Exception) {}; receiverRegistered = false }
     try { panel?.let { windowManager?.removeView(it) } } catch (_: Exception) {}
     panel = null
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE)
