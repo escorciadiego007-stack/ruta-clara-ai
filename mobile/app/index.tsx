@@ -17,7 +17,7 @@ export default function Home() {
  useEffect(()=>{(async()=>{setSettings(await loadSettings());setOffers(await loadOffers());})();},[]);
  const result=useMemo(()=>evaluateOffer({fare:Number(fare)||0,km:Number(km)||0.01,minutes:Number(minutes)||1},settings),[fare,km,minutes,settings]);
  const today=offers.filter(o=>new Date(o.createdAt).toDateString()===new Date().toDateString());
- const net=today.reduce((a,o)=>a+o.estimatedNet,0);
+ const net=today.filter(o=>o.decision==='ACEPTAR'&&!o.reason.startsWith('SIMULACIÓN:')).reduce((a,o)=>a+o.estimatedNet,0);
  function toggleVoice(){
   if(voiceActive){Speech.stop();setVoiceActive(false);return;}
   setVoiceActive(true);
