@@ -72,34 +72,31 @@ export default function Home() {
   setAndroidLoading(true);
   try{
    let p=await RutaClaraAndroid.getPermissionStatus();
+   // Notificaciones y ubicación son permisos complementarios: si el conductor los
+   // rechaza, no debemos bloquear la configuración de accesibilidad y ventana flotante.
    if(!p.notifications&&Number(Platform.Version)>=33){
-    const result=await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
-    if(result!==PermissionsAndroid.RESULTS.GRANTED){
-     Alert.alert('Permiso pendiente','Android no concedió las notificaciones. Puedes volver a intentarlo desde esta pantalla.');
-     await refreshAndroid();return;
-    }
-    p=await RutaClaraAndroid.getPermissionStatus();
+    try { await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS); } catch(_) {}
    }
+   p=await RutaClaraAndroid.getPermissionStatus();
    if(!p.location){
-    const locationResult=await PermissionsAndroid.requestMultiple([PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION]);
-    const locationGranted=locationResult[PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION]===PermissionsAndroid.RESULTS.GRANTED||locationResult[PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION]===PermissionsAndroid.RESULTS.GRANTED;
-    if(!locationGranted){Alert.alert('Ubicación pendiente','Puedes conceder el permiso desde la tarjeta UBICACIÓN DEL CONDUCTOR.');await refreshAndroid();return;}
-    p=await RutaClaraAndroid.getPermissionStatus();
+    try { await PermissionsAndroid.requestMultiple([PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION]); } catch(_) {}
    }
    await refreshAndroid();
-   if(!p.notificationListener){
-    Alert.alert('Permiso 2: avisos de viajes','Activa RUTA CLARA AI en el acceso a notificaciones. Android mostrará una pantalla del sistema; debes autorizarlo manualmente.',[{text:'Continuar',onPress:()=>void openAndroidSetting('listener')}]);
+   p=await RutaClaraAndroid.getPermissionStatus();
+   // Primero se habilita la función esencial: lectura de pantalla.
+   if(!p.accessibility){
+    Alert.alert('Permiso necesario para leer ofertas','Activa RUTA CLARA AI en la lista de servicios de accesibilidad. En la pantalla de Android entra en RUTA CLARA AI y activa el interruptor; confirma el aviso del sistema.',[{text:'Abrir accesibilidad',onPress:()=>void openAndroidSetting('accessibility')},{text:'Ahora no',style:'cancel'}]);
     return;
    }
    if(!p.overlay){
-    Alert.alert('Permiso 3: ventana flotante','Permite que RUTA CLARA AI se muestre encima de otras aplicaciones. Debes habilitarlo en los ajustes de Android.',[{text:'Continuar',onPress:()=>void openAndroidSetting('overlay')}]);
+    Alert.alert('Permiso de ventana flotante','En Android, busca RUTA CLARA AI en la lista de aplicaciones y activa “Permitir mostrar sobre otras aplicaciones”.', [{text:'Abrir permiso',onPress:()=>void openAndroidSetting('overlay')},{text:'Ahora no',style:'cancel'}]);
     return;
    }
-   if(!p.accessibility){
-    Alert.alert('Permiso necesario para leer ofertas','Activa la asistencia de RUTA CLARA AI. Así podrá leer el contenido visible de las ofertas solo en Uber Driver, DiDi e inDrive, cuando el copiloto esté activado.',[{text:'Abrir accesibilidad',onPress:()=>void openAndroidSetting('accessibility')},{text:'Ahora no',style:'cancel'}]);
+   if(!p.notificationListener){
+    Alert.alert('Acceso opcional a avisos de viajes','Este acceso permite leer notificaciones compatibles. No es necesario para habilitar la lectura directa de pantalla. Si deseas activarlo, autoriza RUTA CLARA AI en la pantalla del sistema.',[{text:'Abrir acceso',onPress:()=>void openAndroidSetting('listener')},{text:'Después',style:'cancel'}]);
     return;
    }
-   Alert.alert('Configuración lista','Ya puedes activar el copiloto. La lectura de pantalla comenzará únicamente cuando pulses ACTIVAR.');
+   Alert.alert('Configuración lista','Los permisos esenciales están concedidos. Ya puedes activar el copiloto. La lectura comenzará únicamente cuando pulses ACTIVAR.');
   }catch(e){Alert.alert('Permisos de Android','No fue posible completar la configuración. Puedes autorizar cada función desde esta pantalla.');}
   finally{setAndroidLoading(false);}
  }
