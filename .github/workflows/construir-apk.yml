@@ -16,6 +16,7 @@ on:
 jobs:
   android:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: mobile
@@ -55,7 +56,7 @@ jobs:
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
           for attempt in 1 2 3; do
             echo "Intento de compilación Android $attempt de 3"
-            if ./gradlew assembleRelease --no-daemon; then
+            if ./gradlew assembleRelease --no-daemon --stacktrace --console=plain; then
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then
