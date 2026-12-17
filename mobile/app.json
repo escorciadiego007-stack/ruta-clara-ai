@@ -2,17 +2,17 @@
   "expo": {
     "name": "RUTA CLARA AI",
     "slug": "ruta-clara-ai",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "scheme": "rutaclara",
     "userInterfaceStyle": "dark",
     "android": {
       "package": "com.rutaclara.ai",
-      "versionCode": 1
+      "versionCode": 2,
+      "permissions": ["POST_NOTIFICATIONS", "SYSTEM_ALERT_WINDOW", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE"]
     },
-    "plugins": ["expo-router", "expo-secure-store"],
-    "experiments": {
-      "typedRoutes": true
-    }
+    "plugins": ["expo-router", "expo-secure-store", "./plugins/withRutaClaraAndroid"],
+    "experiments": { "typedRoutes": true },
+    "autolinking": { "nativeModulesDir": "./modules" }
   }
 }
