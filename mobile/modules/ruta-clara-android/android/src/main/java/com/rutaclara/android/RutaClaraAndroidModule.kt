@@ -130,6 +130,18 @@ class RutaClaraAndroidModule : Module() {
       )
     }
 
+    AsyncFunction("executeOfferAction") { action: String, value: String? ->
+      val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
+      val prefs = context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE)
+      if (!prefs.getBoolean("copilot_active", false)) throw Exception("Primero activa RUTA CLARA AI")
+      if (prefs.getBoolean("copilot_paused", false)) throw Exception("El robot está en pausa")
+      val allowed = setOf("ACCEPT", "REJECT", "MAKE_OFFER", "SET_OFFER_AMOUNT")
+      if (action !in allowed) throw Exception("Acción no reconocida")
+      val completed = RutaClaraAccessibilityService.executeVisibleAction(action, value)
+      if (!completed) throw Exception("No se ejecutó la acción: no hay un único control visible y reconocido en la aplicación de conducción activa.")
+      true
+    }
+
     AsyncFunction("deactivateCopilot") {
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
       context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE).edit()
