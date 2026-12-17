@@ -60,16 +60,18 @@ class RutaClaraOverlayService : Service() {
 
   private fun isPaused() = prefs.getBoolean("copilot_paused", false)
 
-  private fun latestNoticeText(): String = try {
+  private fun latestNoticeText(): String {
     val screen = prefs.getString("lastScreenText", "") ?: ""
     if (screen.isNotBlank()) return "PANTALLA DETECTADA:\\n" + screen.take(700)
-    val raw = prefs.getString("items", "[]") ?: "[]"
-    val arr = JSONArray(raw)
-    if (arr.length() > 0) {
-      val item = arr.getJSONObject(0)
-      (item.optString("title") + "\\n" + item.optString("text")).take(260)
-    } else "Esperando una oferta compatible…"
-  } catch (_: Exception) { "Esperando una oferta compatible…" }
+    return try {
+      val raw = prefs.getString("items", "[]") ?: "[]"
+      val arr = JSONArray(raw)
+      if (arr.length() > 0) {
+        val item = arr.getJSONObject(0)
+        (item.optString("title") + "\\n" + item.optString("text")).take(260)
+      } else "Esperando una oferta compatible…"
+    } catch (_: Exception) { "Esperando una oferta compatible…" }
+  }
 
   private fun refreshPanelText() {
     statusView?.text = if (!prefs.getBoolean("copilot_active", false)) "ESTADO: DESACTIVADA" else if (isPaused()) "ESTADO: EN PAUSA" else "ESTADO: LEYENDO OFERTA"
