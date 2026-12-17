@@ -5,6 +5,8 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import android.net.Uri
+import android.location.LocationManager
+import android.content.pm.PackageManager
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import org.json.JSONArray
@@ -24,7 +26,8 @@ class RutaClaraAndroidModule : Module() {
         "notificationListener" to listenerEnabled,
         "overlay" to overlayEnabled,
         "accessibility" to accessibilityEnabled,
-        "notifications" to (android.os.Build.VERSION.SDK_INT < 33 || context.checkSelfPermission("android.permission.POST_NOTIFICATIONS") == android.content.pm.PackageManager.PERMISSION_GRANTED)
+        "notifications" to (android.os.Build.VERSION.SDK_INT < 33 || context.checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED),
+        "location" to (context.checkSelfPermission("android.permission.ACCESS_COARSE_LOCATION") == PackageManager.PERMISSION_GRANTED || context.checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") == PackageManager.PERMISSION_GRANTED)
       )
     }
 
@@ -43,6 +46,18 @@ class RutaClaraAndroidModule : Module() {
     AsyncFunction("openAccessibilitySettings") {
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
       context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    AsyncFunction("getCurrentLocation") {
+      val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
+      val fine = context.checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") == PackageManager.PERMISSION_GRANTED
+      val coarse = context.checkSelfPermission("android.permission.ACCESS_COARSE_LOCATION") == PackageManager.PERMISSION_GRANTED
+      if (!fine && !coarse) throw Exception("Autoriza primero el permiso de ubicación")
+      val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+      val providers = if (fine) listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER) else listOf(LocationManager.NETWORK_PROVIDER)
+      val location = providers.asSequence().mapNotNull { provider -> try { manager.getLastKnownLocation(provider) } catch (_: Exception) { null } }.maxByOrNull { it.time }
+        ?: throw Exception("No hay ubicación reciente disponible. Activa el GPS y vuelve a intentarlo.")
+      mapOf("latitude" to location.latitude, "longitude" to location.longitude, "accuracy" to location.accuracy.toDouble(), "timestamp" to location.time)
     }
 
     AsyncFunction("getCapturedNotifications") {
