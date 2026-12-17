@@ -84,15 +84,16 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val text = node.text?.toString()?.trim()?.lowercase().orEmpty()
     val description = node.contentDescription?.toString()?.trim()?.lowercase().orEmpty()
     if ((text in labels || description in labels) && node.isVisibleToUser) {
-      var target = node
-      var parent = node.parent
+      var target: AccessibilityNodeInfo? = node
+      var parent: AccessibilityNodeInfo? = node.parent
       var hops = 0
-      while (parent != null && !target.isClickable && hops < 4) {
+      while (parent != null && target?.isClickable != true && hops < 4) {
         target = parent
-        parent = parent.parent
+        parent = target?.parent
         hops++
       }
-      if (target.isClickable) out.add(target)
+      val clickableTarget = target
+      if (clickableTarget != null && clickableTarget.isClickable) out.add(clickableTarget)
     }
     for (i in 0 until node.childCount) {
       if (out.size > 1) break
