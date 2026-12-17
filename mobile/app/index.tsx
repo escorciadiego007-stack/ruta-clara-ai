@@ -23,13 +23,25 @@ export default function Home() {
   setVoiceActive(true);
   Speech.speak('RUTA CLARA AI activado. Estoy listo para analizar tus viajes',{language:'es-CO',rate:1.05});
  }
+ async function persistOffer(item: Offer){
+  const next=[item,...offers];setOffers(next);await saveOffers(next);
+  Alert.alert('Decisión guardada',item.decision+'\\n'+item.reason+'\\nGanancia neta estimada: '+cop(item.estimatedNet));
+ }
  async function analyze(){
   const f=Number(fare),k=Number(km),m=Number(minutes);
-  if(!f||!k||!m||f<0||k<=0||m<=0){Alert.alert('Revisa los datos','Ingresa tarifa, kilómetros y minutos válidos.');return;}
+  if(fare.trim()===''||km.trim()===''||minutes.trim()===''||!Number.isFinite(f)||!Number.isFinite(k)||!Number.isFinite(m)||f<0||k<=0||m<=0){Alert.alert('Revisa los datos','Ingresa un pago válido y valores positivos para kilómetros y minutos.');return;}
   const r=evaluateOffer({fare:f,km:k,minutes:m},settings);
-  const item:Offer={id:Date.now().toString(),origin,destination,km:k,minutes:m,fare:f,platform:'Manual',createdAt:new Date().toISOString(),decision:r.decision,grossPerKm:r.grossPerKm,estimatedNet:r.estimatedNet,netPerKm:r.netPerKm,reason:r.reason};
-  const next=[item,...offers];setOffers(next);await saveOffers(next);
-  Alert.alert('Análisis guardado',r.decision+'\n'+r.reason+'\nGanancia neta estimada: '+cop(r.estimatedNet));
+  const base:Offer={id:Date.now().toString(),origin,destination,km:k,minutes:m,fare:f,platform:'Manual',createdAt:new Date().toISOString(),decision:r.decision,grossPerKm:r.grossPerKm,estimatedNet:r.estimatedNet,netPerKm:r.netPerKm,reason:r.reason};
+  if(mode==='AUTOMÁTICO'){
+   Alert.alert('Simulación automática', 'Regla evaluada: '+r.decision+'. '+r.reason+'\\nNo se acepta ni rechaza ningún viaje real.');
+   await persistOffer(base);
+  } else {
+   Alert.alert('Recomendación: '+r.decision, r.reason+'\\nNeto estimado: '+cop(r.estimatedNet)+'\\n\\nLa decisión final es tuya.',[
+    {text:'Yo acepto',onPress:()=>{void persistOffer({...base,decision:'ACEPTAR',reason:'Decisión confirmada por el conductor. Recomendación: '+r.decision+'.'});}},
+    {text:'Yo rechazo',style:'destructive',onPress:()=>{void persistOffer({...base,decision:'RECHAZAR',reason:'Decisión confirmada por el conductor. Recomendación: '+r.decision+'.'});}},
+    {text:'Solo revisar',onPress:()=>{void persistOffer({...base,decision:'REVISAR',reason:'Oferta guardada para revisión del conductor. Recomendación: '+r.decision+'.'});}},
+   ]);
+  }
  }
  async function update<K extends keyof DriverSettings>(key:K,value:string){const next={...settings,[key]:Number(value)||0};setSettings(next);await saveSettings(next);}
  const tabs:Tab[]=['INICIO','ANALIZAR','HISTORIAL','AJUSTES'];
