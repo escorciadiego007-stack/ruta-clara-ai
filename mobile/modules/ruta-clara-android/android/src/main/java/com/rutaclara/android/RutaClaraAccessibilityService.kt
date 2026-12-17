@@ -171,6 +171,25 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     }
     val signature = "$pkg|$fare|$km|$minutes"
     if (prefs.getString("last_auto_offer_signature", "") == signature) return
+
+    // En inDrive solo intenta ofertar si la pantalla identifica claramente
+    // un flujo de contraoferta y hay un único campo editable y botón de oferta.
+    if (pkg == "sinet.startup.inDriver" &&
+      Regex("(contraoferta|tu oferta|hacer oferta)", RegexOption.IGNORE_CASE).containsMatchIn(text)) {
+      val requiredOffer = maxOf(minimumPerKm * km, ((fuelPrice / kmPerLiter) + maintenance + otherCosts) * km + targetPerHour * minutes / 60.0)
+      if (requiredOffer > fare) {
+        val entered = performVisibleAction("SET_OFFER_AMOUNT", requiredOffer.toLong().toString())
+        val sent = entered && performVisibleAction("MAKE_OFFER", null)
+        if (sent) {
+          prefs.edit().putString("last_auto_offer_signature", signature)
+            .putString("last_auto_decision", "MAKE_OFFER")
+            .putLong("last_auto_decision_at", System.currentTimeMillis()).apply()
+          sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
+          return
+        }
+      }
+    }
+
     if (performVisibleAction(decision, null)) {
       prefs.edit().putString("last_auto_offer_signature", signature)
         .putString("last_auto_decision", decision)
