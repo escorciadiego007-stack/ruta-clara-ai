@@ -40,7 +40,7 @@ class RutaClaraOverlayService : Service() {
       .setContentTitle("RUTA CLARA AI está activa")
       .setContentText("La copiloto continúa disponible sobre otras aplicaciones.")
       .setOngoing(true).build())
-    if (!android.provider.Settings.canDrawOverlays(this)) { stopSelf(); return }
+    if (!prefs.getBoolean("copilot_active", false) || !android.provider.Settings.canDrawOverlays(this)) { stopSelf(); return }
     windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
     showPanel()
     val filter = IntentFilter("com.rutaclara.android.NEW_NOTICE").apply {
@@ -68,7 +68,7 @@ class RutaClaraOverlayService : Service() {
       val arr = JSONArray(raw)
       if (arr.length() > 0) {
         val item = arr.getJSONObject(0)
-        (item.optString("title") + "\\n" + item.optString("text")).take(260)
+        (item.optString("title") + "\n" + item.optString("text")).take(260)
       } else "Esperando una oferta compatible…"
     } catch (_: Exception) { "Esperando una oferta compatible…" }
   }
@@ -127,6 +127,10 @@ class RutaClaraOverlayService : Service() {
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    if (!prefs.getBoolean("copilot_active", false)) {
+      stopSelf()
+      return START_NOT_STICKY
+    }
     when (intent?.action) {
       "com.rutaclara.android.PAUSE" -> prefs.edit().putBoolean("copilot_paused", true).apply()
       "com.rutaclara.android.RESUME" -> prefs.edit().putBoolean("copilot_paused", false).apply()
