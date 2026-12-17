@@ -2,6 +2,7 @@ package com.rutaclara.android
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
 import android.net.Uri
 import expo.modules.kotlin.modules.Module
@@ -62,7 +63,9 @@ class RutaClaraAndroidModule : Module() {
     AsyncFunction("showOverlay") {
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
       if (!Settings.canDrawOverlays(context)) throw Exception("Primero autoriza la ventana flotante en Android")
-      context.startService(Intent(context, RutaClaraOverlayService::class.java))
+      val intent = Intent(context, RutaClaraOverlayService::class.java)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
+      else context.startService(intent)
       true
     }
 
