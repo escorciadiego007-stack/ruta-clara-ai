@@ -135,6 +135,48 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       .putLong("lastScreenAt", System.currentTimeMillis())
       .apply()
     sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
+    evaluateOfferAndAct(pkg, captured)
+  }
+
+  /**
+   * El motor automático solo se arma desde RUTA CLARA y requiere que el conductor
+   * haya elegido modo automático. Si falta un dato o no hay un único botón
+   * reconocido, no realiza ninguna acción.
+   */
+  private fun evaluateOfferAndAct(pkg: String, text: String) {
+    if (!prefs.getBoolean("automatic_execution_enabled", false) ||
+      !prefs.getBoolean("copilot_active", false) ||
+      prefs.getBoolean("copilot_paused", false)) return
+
+    val fareMatch = Regex("(?:\\\\$\\\\s*|COP\\\\s*)([0-9][0-9., ]{3,})|([0-9][0-9., ]{3,})\\\\s*(?:COP|pesos)", RegexOption.IGNORE_CASE).find(text)
+    val kmMatch = Regex("([0-9]+(?:[.,][0-9]+)?)\\\\s*(?:km|kil[oó]metros?)", RegexOption.IGNORE_CASE).find(text)
+    val minMatch = Regex("([0-9]{1,3})\\\\s*(?:min|minutos?)", RegexOption.IGNORE_CASE).find(text)
+    val fareRaw = fareMatch?.groups?.get(1)?.value ?: fareMatch?.groups?.get(2)?.value ?: return
+    val fare = fareRaw.replace(Regex("[., ]"), "").toDoubleOrNull() ?: return
+    val km = kmMatch?.groupValues?.get(1)?.replace(",", ".")?.toDoubleOrNull() ?: return
+    val minutes = minMatch?.groupValues?.get(1)?.toDoubleOrNull() ?: return
+    if (fare <= 0 || km <= 0 || minutes <= 0) return
+
+    val minimumPerKm = prefs.getFloat("auto_minimum_per_km", 2500f).toDouble()
+    val fuelPrice = prefs.getFloat("auto_fuel_price", 15000f).toDouble()
+    val kmPerLiter = prefs.getFloat("auto_km_per_liter", 35f).toDouble().coerceAtLeast(0.1)
+    val maintenance = prefs.getFloat("auto_maintenance_per_km", 350f).toDouble()
+    val otherCosts = prefs.getFloat("auto_other_costs_per_km", 100f).toDouble()
+    val targetPerHour = prefs.getFloat("auto_target_per_hour", 18000f).toDouble()
+    val net = fare - ((fuelPrice / kmPerLiter) + maintenance + otherCosts) * km
+    val decision = when {
+      fare / km < minimumPerKm || net <= 0 -> "REJECT"
+      net / (minutes / 60.0) >= targetPerHour -> "ACCEPT"
+      else -> return // REVISAR: nunca toma una decisión ambigua.
+    }
+    val signature = "$pkg|$fare|$km|$minutes"
+    if (prefs.getString("last_auto_offer_signature", "") == signature) return
+    if (performVisibleAction(decision, null)) {
+      prefs.edit().putString("last_auto_offer_signature", signature)
+        .putString("last_auto_decision", decision)
+        .putLong("last_auto_decision_at", System.currentTimeMillis()).apply()
+      sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
+    }
   }
 
   private fun collectVisibleText(node: AccessibilityNodeInfo?, out: StringBuilder, depth: Int) {
