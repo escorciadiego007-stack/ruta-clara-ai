@@ -1,6 +1,7 @@
 package com.rutaclara.android
 
 import android.content.Context
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -12,16 +13,29 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import org.json.JSONArray
 
 class RutaClaraAndroidModule : Module() {
+  private fun isServiceEnabled(context: Context, settingName: String, serviceClass: Class<*>): Boolean {
+    val enabled = Settings.Secure.getString(context.contentResolver, settingName).orEmpty()
+    val expected = ComponentName(context, serviceClass).flattenToString()
+    return enabled.split(':').any { it.trim().equals(expected, ignoreCase = true) }
+  }
+
+  private fun launchSettings(context: Context, preferred: Intent, fallback: Intent? = null) {
+    val target = if (preferred.resolveActivity(context.packageManager) != null) preferred else fallback
+    if (target == null || target.resolveActivity(context.packageManager) == null) {
+      throw Exception("Android no encontró la pantalla de configuración solicitada. Abre Ajustes del sistema y busca el permiso de RUTA CLARA AI.")
+    }
+    target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    context.startActivity(target)
+  }
+
   override fun definition() = ModuleDefinition {
     Name("RutaClaraAndroid")
 
     AsyncFunction("getPermissionStatus") {
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
-      val enabledListeners = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") ?: ""
-      val listenerEnabled = enabledListeners.contains(context.packageName)
+      val listenerEnabled = isServiceEnabled(context, "enabled_notification_listeners", RutaClaraNotificationListener::class.java)
       val overlayEnabled = Settings.canDrawOverlays(context)
-      val enabledAccessibility = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
-      val accessibilityEnabled = enabledAccessibility.contains(context.packageName + "/")
+      val accessibilityEnabled = isServiceEnabled(context, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, RutaClaraAccessibilityService::class.java)
       mapOf(
         "notificationListener" to listenerEnabled,
         "overlay" to overlayEnabled,
@@ -33,19 +47,23 @@ class RutaClaraAndroidModule : Module() {
 
     AsyncFunction("openNotificationListenerSettings") {
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
-      context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      launchSettings(
+        context,
+        Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
+        Intent(Settings.ACTION_SETTINGS)
+      )
     }
 
     AsyncFunction("openOverlaySettings") {
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
-      val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName))
-      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-      context.startActivity(intent)
+      val packageIntent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName))
+      val genericIntent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+      launchSettings(context, packageIntent, genericIntent)
     }
 
     AsyncFunction("openAccessibilitySettings") {
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
-      context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      launchSettings(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), Intent(Settings.ACTION_SETTINGS))
     }
 
     AsyncFunction("getCurrentLocation") {
@@ -78,8 +96,7 @@ class RutaClaraAndroidModule : Module() {
     AsyncFunction("activateCopilot") {
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
       if (!Settings.canDrawOverlays(context)) throw Exception("Autoriza primero la ventana flotante")
-      val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
-      if (!enabled.contains(context.packageName + "/com.rutaclara.android.RutaClaraAccessibilityService")) {
+      if (!isServiceEnabled(context, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, RutaClaraAccessibilityService::class.java)) {
         throw Exception("Activa primero la asistencia de accesibilidad de RUTA CLARA AI en Ajustes de Android")
       }
       context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE).edit()
@@ -119,12 +136,12 @@ class RutaClaraAndroidModule : Module() {
     AsyncFunction("getCopilotStatus") {
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
       val prefs = context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE)
-      val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+      val accessibilityEnabled = isServiceEnabled(context, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, RutaClaraAccessibilityService::class.java)
       mapOf(
         "active" to prefs.getBoolean("copilot_active", false),
         "paused" to prefs.getBoolean("copilot_paused", false),
         "overlayPermission" to Settings.canDrawOverlays(context),
-        "accessibility" to enabled.contains(context.packageName + "/com.rutaclara.android.RutaClaraAccessibilityService"),
+        "accessibility" to accessibilityEnabled,
         "lastScreenPackage" to (prefs.getString("lastScreenPackage", "") ?: ""),
         "lastScreenText" to (prefs.getString("lastScreenText", "") ?: "")
       )
