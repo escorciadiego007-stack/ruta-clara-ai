@@ -148,9 +148,9 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       !prefs.getBoolean("copilot_active", false) ||
       prefs.getBoolean("copilot_paused", false)) return
 
-    val fareMatch = Regex("(?:\\\\$\\\\s*|COP\\\\s*)([0-9][0-9., ]{3,})|([0-9][0-9., ]{3,})\\\\s*(?:COP|pesos)", RegexOption.IGNORE_CASE).find(text)
-    val kmMatch = Regex("([0-9]+(?:[.,][0-9]+)?)\\\\s*(?:km|kil[oó]metros?)", RegexOption.IGNORE_CASE).find(text)
-    val minMatch = Regex("([0-9]{1,3})\\\\s*(?:min|minutos?)", RegexOption.IGNORE_CASE).find(text)
+    val fareMatch = Regex("(?:\\$\\s*|COP\\s*)([0-9][0-9., ]{3,})|([0-9][0-9., ]{3,})\\s*(?:COP|pesos)", RegexOption.IGNORE_CASE).find(text)
+    val kmMatch = Regex("([0-9]+(?:[.,][0-9]+)?)\\s*(?:km|kil[oó]metros?)", RegexOption.IGNORE_CASE).find(text)
+    val minMatch = Regex("([0-9]{1,3})\\s*(?:min|minutos?)", RegexOption.IGNORE_CASE).find(text)
     val fareRaw = fareMatch?.groups?.get(1)?.value ?: fareMatch?.groups?.get(2)?.value ?: return
     val fare = fareRaw.replace(Regex("[., ]"), "").toDoubleOrNull() ?: return
     val km = kmMatch?.groupValues?.get(1)?.replace(",", ".")?.toDoubleOrNull() ?: return
