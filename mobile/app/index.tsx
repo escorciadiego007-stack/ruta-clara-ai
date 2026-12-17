@@ -83,11 +83,11 @@ export default function Home() {
     }
     p=await RutaClaraAndroid.getPermissionStatus();
    }
+   // La ubicación es opcional para la lectura de ofertas; no debe bloquear la activación del copiloto.
    if(!p.location){
     const locationResult=await PermissionsAndroid.requestMultiple([PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION]);
     const locationGranted=locationResult[PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION]===PermissionsAndroid.RESULTS.GRANTED||locationResult[PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION]===PermissionsAndroid.RESULTS.GRANTED;
-    if(!locationGranted){Alert.alert('Ubicación pendiente','Puedes conceder el permiso desde la tarjeta UBICACIÓN DEL CONDUCTOR.');await refreshAndroid();return;}
-    p=await RutaClaraAndroid.getPermissionStatus();
+    if(locationGranted) p=await RutaClaraAndroid.getPermissionStatus();
    }
    await refreshAndroid();
    if(!p.notificationListener){
