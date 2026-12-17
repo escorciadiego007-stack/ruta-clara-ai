@@ -10,7 +10,19 @@ import { loadSettings, saveSettings, loadOffers, saveOffers } from '../src/lib/s
 type Tab = 'INICIO' | 'ANALIZAR' | 'HISTORIAL' | 'AJUSTES' | 'ANDROID';
 type Mode = 'ASISTIDO' | 'AUTOMÁTICO';
 type AndroidPermissions = { notifications:boolean; notificationListener:boolean; overlay:boolean; accessibility:boolean; location:boolean };
-type CapturedNotice = { packageName:string; title:string; text:string; receivedAt:number };\ntype ParsedNotice = { fare:number|null; km:number|null; minutes:number|null; platform:string; raw:string };\nfunction parseCapturedNotice(n:CapturedNotice):ParsedNotice {\n const raw=(n.title+' '+n.text).replace(/\u00a0/g,' ');\n const platform=n.packageName.includes('uber')?'Uber':n.packageName.includes('didi')?'DiDi':n.packageName.includes('inDriver')?'inDrive':'Plataforma';\n const money=raw.match(/(?:\$\s*)?(\d{1,3}(?:[. ,]\d{3})+|\d{4,})(?:\s*(?:COP| pesos))?/i);\n const distance=raw.match(/(\d+(?:[.,]\d+)?)\s*(?:km|kil[oó]metros?)\b/i);\n const duration=raw.match(/(\d{1,3})\s*(?:min|minutos?)\b/i);\n const fare=money?Number(money[1].replace(/[. ,]/g,'')):null;\n const km=distance?Number(distance[1].replace(',','.')):null;\n const minutes=duration?Number(duration[1]):null;\n return {fare:Number.isFinite(fare as number)?fare:null,km:Number.isFinite(km as number)?km:null,minutes:Number.isFinite(minutes as number)?minutes:null,platform,raw};\n}
+type CapturedNotice = { packageName:string; title:string; text:string; receivedAt:number };
+type ParsedNotice = { fare:number|null; km:number|null; minutes:number|null; platform:string; raw:string };
+function parseCapturedNotice(n:CapturedNotice):ParsedNotice {
+ const raw=(n.title+' '+n.text).replace(/\u00a0/g,' ');
+ const platform=n.packageName.includes('uber')?'Uber':n.packageName.includes('didi')?'DiDi':n.packageName.includes('inDriver')?'inDrive':'Plataforma';
+ const money=raw.match(/(?:\$\s*)?(\d{1,3}(?:[. ,]\d{3})+|\d{4,})(?:\s*(?:COP| pesos))?/i);
+ const distance=raw.match(/(\d+(?:[.,]\d+)?)\s*(?:km|kil[oó]metros?)\b/i);
+ const duration=raw.match(/(\d{1,3})\s*(?:min|minutos?)\b/i);
+ const fare=money?Number(money[1].replace(/[. ,]/g,'')):null;
+ const km=distance?Number(distance[1].replace(',','.')):null;
+ const minutes=duration?Number(duration[1]):null;
+ return {fare:Number.isFinite(fare as number)?fare:null,km:Number.isFinite(km as number)?km:null,minutes:Number.isFinite(minutes as number)?minutes:null,platform,raw};
+}
 const RutaClaraAndroid = Platform.OS === 'android' ? requireNativeModule<any>('RutaClaraAndroid') : null;
 export default function Home() {
  const [tab,setTab]=useState<Tab>('INICIO'),[mode,setMode]=useState<Mode>('ASISTIDO');
