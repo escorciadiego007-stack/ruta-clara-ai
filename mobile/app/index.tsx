@@ -62,6 +62,12 @@ export default function Home() {
     }
     p=await RutaClaraAndroid.getPermissionStatus();
    }
+   if(!p.location){
+    const locationResult=await PermissionsAndroid.requestMultiple([PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION]);
+    const locationGranted=locationResult[PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION]===PermissionsAndroid.RESULTS.GRANTED||locationResult[PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION]===PermissionsAndroid.RESULTS.GRANTED;
+    if(!locationGranted){Alert.alert('Ubicación pendiente','Puedes conceder el permiso desde la tarjeta UBICACIÓN DEL CONDUCTOR.');await refreshAndroid();return;}
+    p=await RutaClaraAndroid.getPermissionStatus();
+   }
    await refreshAndroid();
    if(!p.notificationListener){
     Alert.alert('Permiso 2: avisos de viajes','Activa RUTA CLARA AI en el acceso a notificaciones. Android mostrará una pantalla del sistema; debes autorizarlo manualmente.',[{text:'Continuar',onPress:()=>void openAndroidSetting('listener')}]);
