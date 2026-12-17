@@ -30,35 +30,21 @@ export default function Home() {
  const [androidPermissions,setAndroidPermissions]=useState<AndroidPermissions>({notifications:false,notificationListener:false,overlay:false,accessibility:false,location:false});
  const [capturedNotices,setCapturedNotices]=useState<CapturedNotice[]>([]);
  const [androidLoading,setAndroidLoading]=useState(false);
+ const [copilotActive,setCopilotActive]=useState(false),[copilotPaused,setCopilotPaused]=useState(false);
+ const [screenPreview,setScreenPreview]=useState('');
  const [settings,setSettings]=useState<DriverSettings>(DEFAULT_SETTINGS),[offers,setOffers]=useState<Offer[]>([]);
  const [fare,setFare]=useState('18000'),[km,setKm]=useState('6.5'),[minutes,setMinutes]=useState('22'),[platform,setPlatform]=useState('Uber');
  const [origin,setOrigin]=useState('Punto de recogida'),[destination,setDestination]=useState('Destino del viaje');
  useEffect(()=>{(async()=>{setSettings(await loadSettings());setOffers(await loadOffers());})();},[]);
- useEffect(()=>{
-  if(Platform.OS!=='android'||!RutaClaraAndroid)return;
-  let cancelled=false;
-  const startCopilot=async()=>{
-   try{
-    const permissions=await RutaClaraAndroid.getPermissionStatus();
-    if(cancelled)return;
-    setAndroidPermissions(permissions);
-    if(permissions.overlay){
-     await RutaClaraAndroid.showOverlay();
-    }
-   }catch(_e){
-    // Android may deny special access or restrict background startup.
-    // Keep the app usable and let the user configure access in Android settings.
-   }
-  };
-  void startCopilot();
-  return ()=>{cancelled=true;};
- },[]);
+ // El copiloto solo se inicia cuando el conductor pulsa ACTIVAR.
+
 
  async function refreshAndroid(){
   if(Platform.OS!=='android'||!RutaClaraAndroid)return;
   try{
-   const [p,n]=await Promise.all([RutaClaraAndroid.getPermissionStatus(),RutaClaraAndroid.getCapturedNotifications()]);
+   const [p,n,s]=await Promise.all([RutaClaraAndroid.getPermissionStatus(),RutaClaraAndroid.getCapturedNotifications(),RutaClaraAndroid.getCopilotStatus()]);
    setAndroidPermissions(p);setCapturedNotices(n);
+   setCopilotActive(!!s.active);setCopilotPaused(!!s.paused);setScreenPreview(s.lastScreenText||'');
   }catch(e){Alert.alert('Conexión Android','No fue posible consultar los permisos en este dispositivo.');}
  }
  async function requestLocation(){
@@ -110,10 +96,10 @@ export default function Home() {
     return;
    }
    if(!p.accessibility){
-    Alert.alert('Permiso opcional: accesibilidad','Este permiso es opcional para detectar cuándo cambias entre aplicaciones. No permite leer contraseñas ni se debe usar para controlar otras apps.',[{text:'Configurar opcional',onPress:()=>void openAndroidSetting('accessibility')},{text:'Ahora no',style:'cancel'}]);
+    Alert.alert('Permiso necesario para leer ofertas','Activa la asistencia de RUTA CLARA AI. Así podrá leer el contenido visible de las ofertas solo en Uber Driver, DiDi e inDrive, cuando el copiloto esté activado.',[{text:'Abrir accesibilidad',onPress:()=>void openAndroidSetting('accessibility')},{text:'Ahora no',style:'cancel'}]);
     return;
    }
-   Alert.alert('Permisos configurados','Los permisos necesarios y la asistencia opcional aparecen autorizados. Pulsa COMPROBAR PERMISOS para actualizar el estado.');
+   Alert.alert('Configuración lista','Ya puedes activar el copiloto. La lectura de pantalla comenzará únicamente cuando pulses ACTIVAR.');
   }catch(e){Alert.alert('Permisos de Android','No fue posible completar la configuración. Puedes autorizar cada función desde esta pantalla.');}
   finally{setAndroidLoading(false);}
  }
@@ -127,6 +113,26 @@ export default function Home() {
  }
  async function refreshNotices(){
   setAndroidLoading(true);await refreshAndroid();setAndroidLoading(false);
+ }
+ async function activateCopilot(){
+  if(!RutaClaraAndroid)return;
+  try{await RutaClaraAndroid.activateCopilot();await refreshAndroid();Alert.alert('RUTA CLARA AI activada','El flotante permanecerá disponible al salir de esta aplicación y leerá ofertas en las aplicaciones de conducción autorizadas.');}
+  catch(e){Alert.alert('No se pudo activar',String(e));await refreshAndroid();}
+ }
+ async function pauseCopilot(){
+  if(!RutaClaraAndroid)return;
+  try{await RutaClaraAndroid.pauseCopilot();await refreshAndroid();}
+  catch(e){Alert.alert('No se pudo pausar',String(e));}
+ }
+ async function resumeCopilot(){
+  if(!RutaClaraAndroid)return;
+  try{await RutaClaraAndroid.resumeCopilot();await refreshAndroid();}
+  catch(e){Alert.alert('No se pudo reanudar',String(e));}
+ }
+ async function deactivateCopilot(){
+  if(!RutaClaraAndroid)return;
+  try{await RutaClaraAndroid.deactivateCopilot();await refreshAndroid();Alert.alert('Copiloto desactivado','La lectura de pantalla y el flotante se han detenido.');}
+  catch(e){Alert.alert('No se pudo desactivar',String(e));}
  }
  useEffect(()=>{
   if(tab==='ANDROID')void refreshAndroid();
@@ -181,7 +187,9 @@ export default function Home() {
     <Card><Label>UBICACIÓN DEL CONDUCTOR</Label><Text style={{color:C.muted,fontSize:12,marginBottom:10}}>Permite usar tu posición actual como origen del viaje. Solo se consulta cuando pulsas el botón y mientras RUTA CLARA AI está abierta; no rastreamos tu ubicación en segundo plano.</Text><Btn title={androidPermissions.location?"UBICACIÓN AUTORIZADA · ACTUALIZAR ORIGEN":"PERMITIR UBICACIÓN Y USAR COMO ORIGEN"} onPress={requestLocation}/><Text style={{color:androidPermissions.location?C.green:C.amber,fontSize:12,marginTop:8}}>{androidPermissions.location?"Permiso concedido":"Pendiente de autorización"}</Text></Card>
     <Card><Label>LECTURA DE AVISOS DE VIAJES</Label><Text style={{color:C.muted,fontSize:12,marginBottom:10}}>Autoriza el acceso especial para detectar notificaciones compatibles de Uber Driver, DiDi e inDrive.</Text><Btn title={androidPermissions.notificationListener?'ACCESO AUTORIZADO · REVISAR':'AUTORIZAR ACCESO A NOTIFICACIONES'} onPress={()=>openAndroidSetting('listener')}/><Text style={{color:androidPermissions.notificationListener?C.green:C.amber,fontSize:12,marginTop:8}}>{androidPermissions.notificationListener?'Permiso concedido':'Pendiente de autorización en Android'}</Text></Card>
     <Card><Label>VENTANA FLOTANTE</Label><Text style={{color:C.muted,fontSize:12,marginBottom:10}}>Permite mostrar una tarjeta de análisis encima de otras aplicaciones. La ventana flotante se habilita por separado.</Text><Btn title={androidPermissions.overlay?'VENTANA FLOTANTE AUTORIZADA · REVISAR':'AUTORIZAR VENTANA FLOTANTE'} onPress={()=>openAndroidSetting('overlay')}/><Text style={{color:androidPermissions.overlay?C.green:C.amber,fontSize:12,marginTop:8}}>{androidPermissions.overlay?'Permiso concedido':'Pendiente de autorización en Android'}</Text>{androidPermissions.overlay&&<Btn title="PROBAR VENTANA FLOTANTE" onPress={async()=>{try{await RutaClaraAndroid.showOverlay();Alert.alert('Ventana flotante','Se mostró la tarjeta de prueba. Tócala para cerrarla.');}catch(e){Alert.alert('No se pudo mostrar',String(e));}}}/>}</Card>
-    <Card><Label>ASISTENCIA DE ACCESIBILIDAD</Label><Text style={{color:C.muted,fontSize:12,marginBottom:10}}>Servicio opcional y limitado a detectar cambios de aplicación. No lee el contenido de la pantalla ni contraseñas.</Text><Btn title={androidPermissions.accessibility?'ACCESIBILIDAD AUTORIZADA · REVISAR':'CONFIGURAR ACCESIBILIDAD'} onPress={()=>openAndroidSetting('accessibility')}/><Text style={{color:androidPermissions.accessibility?C.green:C.amber,fontSize:12,marginTop:8}}>{androidPermissions.accessibility?'Permiso concedido':'Pendiente de autorización en Android'}</Text></Card>
+    <Card><Label>ASISTENCIA DE ACCESIBILIDAD</Label><Text style={{color:C.muted,fontSize:12,marginBottom:10}}>Servicio opcional y limitado a detectar cambios de aplicación. No lee el contenido de la pantalla ni contraseñas.</Text><Btn title={androidPermissions.accessibility?'LECTURA DE PANTALLA AUTORIZADA · REVISAR':'AUTORIZAR LECTURA DE PANTALLA'} onPress={()=>openAndroidSetting('accessibility')}/><Text style={{color:androidPermissions.accessibility?C.green:C.amber,fontSize:12,marginTop:8}}>{androidPermissions.accessibility?'Permiso concedido':'Pendiente de autorización en Android'}</Text></Card>
+    <Card><Label>CONTROL DEL COPILOTO FLOTANTE</Label><Text style={{color:copilotActive?(copilotPaused?C.amber:C.green):C.muted,fontWeight:'900',marginBottom:8}}>{!copilotActive?'DESACTIVADO':copilotPaused?'EN PAUSA':'ACTIVO · LECTURA HABILITADA'}</Text><Text style={{color:C.muted,fontSize:12,marginBottom:10}}>Actívalo antes de salir de RUTA CLARA AI. El servicio seguirá funcionando sobre las aplicaciones de conducción. El flotante conserva los controles aunque cambies de aplicación.</Text>{!copilotActive?<Btn title="ACTIVAR COPILOTO AI" onPress={activateCopilot}/>:<><View style={{flexDirection:'row',gap:8}}>{copilotPaused?<View style={{flex:1}}><Btn title="REANUDAR" onPress={resumeCopilot}/></View>:<View style={{flex:1}}><Btn title="PAUSAR" onPress={pauseCopilot}/></View>}<View style={{flex:1}}><Btn title="DESACTIVAR" onPress={deactivateCopilot}/></View></View></>}</Card>
+    <Card><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Label>LECTURA RECIENTE DE PANTALLA</Label><TouchableOpacity onPress={refreshNotices}><Text style={{color:C.green,fontWeight:'900'}}>ACTUALIZAR</Text></TouchableOpacity></View><Text style={{color:C.muted,fontSize:12}}>{screenPreview?screenPreview.slice(0,1200):'Todavía no hay texto leído. Activa el copiloto y abre una aplicación de conducción.'}</Text></Card>
     <Card><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Label>AVISOS DETECTADOS</Label><TouchableOpacity onPress={refreshNotices}><Text style={{color:C.green,fontWeight:'900'}}>{androidLoading?'ACTUALIZANDO…':'ACTUALIZAR'}</Text></TouchableOpacity></View>
     {capturedNotices.length?capturedNotices.map((n,i)=><View key={String(n.receivedAt)+i} style={{paddingVertical:9,borderBottomWidth:i===capturedNotices.length-1?0:1,borderBottomColor:C.line}}><Text style={{color:C.green,fontSize:11,fontWeight:'900'}}>{n.packageName}</Text><Text style={{color:C.text,fontWeight:'800',marginTop:3}}>{n.title||'Aviso de viaje'}</Text><Text style={{color:C.muted,fontSize:12,marginTop:3}}>{n.text}</Text><Text style={{color:C.muted,fontSize:10,marginTop:4}}>{new Date(n.receivedAt).toLocaleString('es-CO')}</Text></View>):<Text style={{color:C.muted,fontSize:12}}>Todavía no hay avisos compatibles. Autoriza el acceso y pulsa actualizar después de recibir una oferta.</Text>}
     <Text style={{color:C.muted,fontSize:11,marginTop:10}}>La información se muestra tal como aparece en la notificación. Los datos extraídos son una lectura preliminar y deben confirmarse antes de decidir.</Text>
