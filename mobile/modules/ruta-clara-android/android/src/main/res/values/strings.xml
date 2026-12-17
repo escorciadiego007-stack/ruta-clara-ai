@@ -1,0 +1,3 @@
+<resources>
+  <string name="ruta_clara_accessibility_description">Servicio opcional de asistencia para detectar cambios de aplicación. No lee el contenido de la pantalla.</string>
+</resources>
