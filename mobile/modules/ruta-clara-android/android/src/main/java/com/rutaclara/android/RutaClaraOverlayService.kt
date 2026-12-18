@@ -223,6 +223,7 @@ class RutaClaraOverlayService : Service() {
     val pickupKm=prefs.getFloat("last_offer_pickup_km",-1f).toDouble()
     val message=when {
       decision=="RECHAZAR" && pickupKm>prefs.getFloat("auto_max_pickup_km",3f).toDouble() -> "Esta carrera está mala. La recogida está demasiado lejos. La recomiendo rechazar."
+      prefs.getBoolean("automatic_execution_enabled",false) && decision=="ACEPTAR" && pickupKm<0 -> "La carrera parece rentable, pero no pude confirmar la distancia a la recogida. No la acepté automáticamente."
       automaticDecision=="ACCEPT" -> "La oferta cumple tus criterios. Envié la acción de aceptar; verifica que la plataforma confirme el viaje."
       automaticDecision=="REJECT" -> "La oferta no cumple tus criterios. Envié la acción de rechazar; verifica que la plataforma confirme el rechazo."
       decision=="ACEPTAR" -> "Esta carrera está buena. La recomiendo aceptar. Son "+fare+" pesos por "+distance+" kilómetros."
