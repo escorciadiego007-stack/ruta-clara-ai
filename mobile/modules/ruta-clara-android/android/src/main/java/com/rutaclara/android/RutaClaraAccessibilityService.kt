@@ -296,6 +296,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val queue = JSONArray()
     val seen = mutableSetOf<String>()
     for ((_, cardText) in unique) {
+      prefs.edit().putString("current_offer_candidate", cardText).apply()
       evaluateOfferCard(pkg, cardText)
       val item = captureCurrentOffer()
       val signature = item.optString("last_offer_signature")
@@ -332,7 +333,8 @@ class RutaClaraAccessibilityService : AccessibilityService() {
 
   private fun storeWaitingOffer(pkg: String, fare: Long, pickupKm: Float, reason: String) {
     // Firma estable: los eventos repetidos de la misma pantalla no deben repetir el aviso de voz.
-    val signature = "$pkg|WAIT|$fare|$pickupKm|${reason.hashCode()}"
+    val candidateHash = (prefs.getString("current_offer_candidate", "") ?: "").let { if (it.isBlank()) 0 else clean(it).hashCode() }
+    val signature = "$pkg|WAIT|$fare|$pickupKm|$candidateHash|${reason.hashCode()}"
     prefs.edit().putString("last_offer_signature", signature)
       .putString("last_offer_recommendation", "REVISAR").putString("last_offer_reason", reason)
       .putLong("last_offer_fare", fare).putFloat("last_offer_km", 0f)
@@ -424,7 +426,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       "RECHAZAR" -> if (pickupKm != null && pickupKm > maxPickupKm) "La recogida está a %.1f km y supera tu máximo de %.1f km.".format(Locale("es", "CO"), pickupKm, maxPickupKm) else "La tarifa o la ganancia neta estimada están por debajo de tus límites."
       else -> "Faltan datos o la oferta no supera con claridad tus límites."
     }
-    val signature = "$pkg|$fare|$tripKm|$minutes|${pickupKm ?: "?"}|$decision|${reason.hashCode()}"
+    val signature = "$pkg|$fare|$tripKm|$minutes|${pickupKm ?: "?"}|${clean(text).hashCode()}|$decision|${reason.hashCode()}"
     val suggestedAmount = ceil(max(minimumPerKm, costPerKm + if (minutes > 0) targetPerHour * (minutes / 60.0) / totalKm else minimumPerKm) * totalKm / 1000.0).toLong() * 1000L
     prefs.edit().putString("last_offer_signature", signature)
       .putString("last_offer_recommendation", decision).putString("last_offer_reason", reason)
