@@ -58,6 +58,25 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     if (analyzedAt <= 0L || System.currentTimeMillis() - analyzedAt > 30000L) return false
     val pkg = root.packageName?.toString() ?: return false
 
+    if (action == "SET_AND_MAKE_OFFER") {
+      if (pkg != "sinet.startup.inDriver") return false
+      val amount = value?.filter { it.isDigit() }.orEmpty()
+      if (amount.length !in 4..8) return false
+      val fields = mutableListOf<AccessibilityNodeInfo>()
+      collectOfferFields(root, fields, 0)
+      if (fields.size != 1) return false
+      val labels = setOf("ofertar", "hacer oferta", "enviar oferta", "enviar propuesta", "proponer precio", "ofrecer precio")
+      val buttons = mutableListOf<AccessibilityNodeInfo>()
+      collectExactActionTargets(root, labels, buttons, 0)
+      if (buttons.size != 1) return false
+      val filled = fields[0].performAction(
+        AccessibilityNodeInfo.ACTION_SET_TEXT,
+        Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, amount) }
+      )
+      if (!filled) return false
+      return buttons[0].performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    }
+
     if (action == "SET_OFFER_AMOUNT") {
       val amount = value?.filter { it.isDigit() }.orEmpty()
       if (amount.length !in 4..8) return false
@@ -215,11 +234,8 @@ class RutaClaraAccessibilityService : AccessibilityService() {
         actionSent = performVisibleAction(action, null)
       } else if (decision == "RECHAZAR" && pkg == "sinet.startup.inDriver" && suggestedAmount > fare) {
         // En inDrive intentamos negociar solo si el campo y el botón son inequívocos.
-        val filled = performVisibleAction("SET_OFFER_AMOUNT", suggestedAmount.toString())
-        if (filled) {
-          action = "MAKE_OFFER"
-          actionSent = performVisibleAction(action, null)
-        }
+        action = "MAKE_OFFER"
+        actionSent = performVisibleAction("SET_AND_MAKE_OFFER", suggestedAmount.toString())
       } else if (decision == "RECHAZAR") {
         action = "REJECT"
         actionSent = performVisibleAction(action, null)
