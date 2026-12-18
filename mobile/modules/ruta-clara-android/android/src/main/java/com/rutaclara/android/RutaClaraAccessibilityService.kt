@@ -98,7 +98,8 @@ class RutaClaraAccessibilityService : AccessibilityService() {
         parent = target?.parent
         hops++
       }
-      if (target?.isClickable == true && out.none { it == target }) out.add(target)
+      val clickable = target
+      if (clickable != null && clickable.isClickable && out.none { it == clickable }) out.add(clickable)
     }
     for (i in 0 until node.childCount) {
       if (out.size > 1) break
