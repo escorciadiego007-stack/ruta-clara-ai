@@ -68,3 +68,5 @@ jobs:
 # Compilar el commit funcional más reciente.
 
 # Build check after queue cleanup.
+
+# Validar la versión final con el único icono DE.
