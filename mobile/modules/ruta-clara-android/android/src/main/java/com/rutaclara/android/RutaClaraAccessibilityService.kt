@@ -18,7 +18,7 @@ import kotlin.math.max
  * transcripciones al conductor ni usa clics por coordenadas.
  */
 class RutaClaraAccessibilityService : AccessibilityService() {
-  private val supportedPackages = setOf("com.ubercab.driver", "com.didiglobal.driver", "sinet.startup.inDriver")
+  private val supportedPackages = setOf("sinet.startup.inDriver")
   private val prefs by lazy { getSharedPreferences("ruta_clara_notifications", MODE_PRIVATE) }
 
   companion object {
