@@ -125,7 +125,7 @@ class RutaClaraOverlayService : Service() {
       visibility = View.GONE
     }
     val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-    titleRow.addView(label("✦  RUTA CLARA AI", 15f, Color.rgb(93,224,255), true), LinearLayout.LayoutParams(0,-2,1f))
+    titleRow.addView(label("🐺  RUTA CLARA AI", 15f, Color.rgb(93,224,255), true), LinearLayout.LayoutParams(0,-2,1f))
     titleRow.addView(button("×", { togglePanel(false) }, Color.rgb(45,65,85)), LinearLayout.LayoutParams(dp(38),dp(36)))
     statusView = label("●  ANALIZANDO", 10f, Color.rgb(102,239,190), true)
     recommendationView = label("Estoy evaluando la carrera…", 15f, Color.WHITE, true)
