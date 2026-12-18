@@ -16,10 +16,11 @@ function parseCapturedNotice(n:CapturedNotice):ParsedNotice {
  const raw=(n.title+' '+n.text).replace(/\u00a0/g,' ');
  const platform=n.packageName.includes('uber')?'Uber':n.packageName.includes('didi')?'DiDi':n.packageName.includes('inDriver')?'inDrive':'Plataforma';
  const money=raw.match(/(?:\$\s*|COP\s*)(\d{1,3}(?:[. ,]\d{3})+|\d{4,})|((?:\d{1,3}(?:[. ,]\d{3})+|\d{4,}))\s*(?:COP|pesos)/i);
- const distance=raw.match(/(\d+(?:[.,]\d+)?)\s*(?:km|kil[oó]metros?)\b/i);
+ const distances=[...raw.matchAll(/(\d+(?:[.,]\d+)?)\s*(?:km|kil[oó]metros?)\b/gi)];
  const duration=raw.match(/(\d{1,3})\s*(?:min|minutos?)\b/i);
  const fare=money?Number((money[1]||money[2]).replace(/[. ,]/g,'')):null;
- const km=distance?Number(distance[1].replace(',','.')):null;
+ // Una notificación con varias distancias no permite saber cuál es la recogida y cuál el recorrido.
+ const km=distances.length===1?Number(distances[0][1].replace(',','.')):null;
  const minutes=duration?Number(duration[1]):null;
  return {fare:Number.isFinite(fare as number)?fare:null,km:Number.isFinite(km as number)?km:null,minutes:Number.isFinite(minutes as number)?minutes:null,platform,raw};
 }
