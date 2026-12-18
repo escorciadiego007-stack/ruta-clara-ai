@@ -12,6 +12,8 @@ type Mode = 'ASISTIDO' | 'AUTOMÁTICO';
 type AndroidPermissions = { notifications:boolean; notificationListener:boolean; overlay:boolean; accessibility:boolean; location:boolean };
 type CapturedNotice = { packageName:string; title:string; text:string; receivedAt:number };
 type ParsedNotice = { fare:number|null; km:number|null; minutes:number|null; platform:string; raw:string };
+// Velocidad de la voz de confirmación dentro de la app; independiente de la reproducción de audio.
+const ASSISTANT_SPEECH_RATE = 0.9;
 function parseCapturedNotice(n:CapturedNotice):ParsedNotice {
  const raw=(n.title+' '+n.text).replace(/\u00a0/g,' ');
  const platform=n.packageName.includes('uber')?'Uber':n.packageName.includes('didi')?'DiDi':n.packageName.includes('inDriver')?'inDrive':'Plataforma';
@@ -162,7 +164,7 @@ export default function Home() {
  function toggleVoice(){
   if(voiceActive){Speech.stop();setVoiceActive(false);return;}
   setVoiceActive(true);
-  Speech.speak('RUTA CLARA AI activado. Estoy listo para analizar tus viajes',{language:'es-CO',rate:1.05});
+  Speech.speak('RUTA CLARA AI activado. Estoy listo para analizar tus viajes',{language:'es-CO',rate:ASSISTANT_SPEECH_RATE});
  }
  async function persistOffer(item: Offer){
   const next=[item,...offers];setOffers(next);await saveOffers(next);

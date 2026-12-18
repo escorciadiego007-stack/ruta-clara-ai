@@ -38,6 +38,8 @@ class RutaClaraOverlayService : Service() {
   private var detailView: TextView? = null
   private var textToSpeech: TextToSpeech? = null
   private var speechReady = false
+  // Velocidad exclusiva de la voz hablada por la burbuja DE; no controla reproductores de audio.
+  private val assistantSpeechRate = 0.9f
   private var receiverRegistered = false
   private var expanded = false
   private var overlayParams: WindowManager.LayoutParams? = null
@@ -67,6 +69,8 @@ class RutaClaraOverlayService : Service() {
       speechReady = status == TextToSpeech.SUCCESS
       if (speechReady) {
         val language = textToSpeech?.setLanguage(Locale("es", "CO")) ?: TextToSpeech.LANG_NOT_SUPPORTED
+        // La voz de DE debe sonar más pausada. La reproducción de audio de la app usa otro control.
+        textToSpeech?.setSpeechRate(assistantSpeechRate)
         speechReady = language != TextToSpeech.LANG_MISSING_DATA && language != TextToSpeech.LANG_NOT_SUPPORTED
         val name = prefs.getString("driver_name", "")?.trim().orEmpty()
         speak(if (name.isBlank()) "RUTA CLARA AI activado. Estoy listo para analizar tus viajes."
