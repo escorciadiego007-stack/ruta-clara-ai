@@ -72,3 +72,5 @@ jobs:
 # Validar la versión final con el único icono DE.
 
 # Revalidar ofertas incompletas en la cola.
+
+# Validar limpieza de cola al cambiar de pantalla.
