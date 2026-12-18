@@ -236,13 +236,18 @@ class RutaClaraOverlayService : Service() {
     val automaticDecision=if(autoSignature==signature) prefs.getString("last_auto_decision","") ?: "" else ""
     val rate=String.format(Locale("es","CO"),"%.0f",perKm.toDouble())
     val distance=String.format(Locale("es","CO"),"%.1f",km)
+    val pickup=prefs.getFloat("last_offer_pickup_km",-1f).toDouble()
+    val trip=prefs.getFloat("last_offer_trip_km",0f).toDouble()
+    val pickupText=if(pickup>=0) String.format(Locale("es","CO"),"recogida %.1f kilómetros",pickup) else "recogida sin confirmar"
+    val tripText=if(trip>0) String.format(Locale("es","CO"),"recorrido %.1f kilómetros",trip) else "recorrido sin confirmar"
+    val routeSummary=pickupText+", "+tripText+", distancia total "+distance+" kilómetros"
     val message=when {
-      automaticDecision=="ACCEPT" -> "La oferta cumple tus criterios. Envié la acción de aceptar; verifica que la plataforma confirme el viaje."
-      automaticDecision=="REJECT" -> "La oferta no cumple tus criterios. Envié la acción de rechazar; verifica que la plataforma confirme el rechazo."
-      decision=="ACEPTAR" -> "Detecté una carrera de "+fare+" pesos por "+distance+" kilómetros, unos "+rate+" pesos por kilómetro. Te recomiendo aceptarla."
-      decision=="RECHAZAR" -> "Esta oferta no cumple tus límites. Te recomiendo rechazarla."
+      automaticDecision=="ACCEPT" -> "La oferta cumple tus criterios. La acción automática está desactivada en el modo asistido."
+      automaticDecision=="REJECT" -> "La oferta no cumple tus criterios. La acción automática está desactivada en el modo asistido."
+      decision=="ACEPTAR" -> "Detecté una carrera de "+fare+" pesos: "+routeSummary+", unos "+rate+" pesos por kilómetro. Te recomiendo aceptarla."
+      decision=="RECHAZAR" -> "Esta oferta no cumple tus límites: "+routeSummary+". Te recomiendo rechazarla."
       decision=="REVISAR" && km<=0.0 -> "Todavía no puedo calcular esta oferta con seguridad. "+(prefs.getString("last_offer_reason","") ?: "Necesito confirmar los datos.")+" No la aceptes hasta completar la revisión."
-      else -> "Detecté una oferta de "+fare+" pesos y "+distance+" kilómetros. Necesito confirmar los datos antes de recomendar aceptar o rechazar."
+      else -> "Detecté una oferta de "+fare+" pesos: "+routeSummary+". Necesito confirmar los datos antes de recomendar aceptar o rechazar."
     }
     speak(message); prefs.edit().putString("last_spoken_offer_signature",signature).apply()
   }
