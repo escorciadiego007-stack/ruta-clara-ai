@@ -156,6 +156,11 @@ class RutaClaraAndroidModule : Module() {
       )
     }
 
+    AsyncFunction("getDriverName") {
+      val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
+      context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE).getString("driver_name", "") ?: ""
+    }
+
     AsyncFunction("setDriverName") { name: String ->
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
       context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE).edit()
