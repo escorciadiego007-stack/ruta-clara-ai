@@ -183,7 +183,7 @@ export default function Home() {
    ]);
   }
  }
- async function update<K extends keyof DriverSettings>(key:K,value:string){const next={...settings,[key]:Number(value)||0};setSettings(next);await saveSettings(next);if(RutaClaraAndroid&&settingsLoaded){await RutaClaraAndroid.setAutomationConfig({enabled:false,minimumPerKm:next.minimumPerKm,fuelPrice:0,kmPerLiter:0,maintenancePerKm:0,otherCostPerKm:0,targetNetPerHour:next.targetNetPerHour,maxPickupDistanceKm:next.maxPickupDistanceKm});}}
+ async function update<K extends keyof DriverSettings>(key:K,value:string){if(!settingsLoaded){Alert.alert('Ajustes','Espera a que termine de cargar tu configuración.');return;}const next={...settings,[key]:Number(value)||0};setSettings(next);await saveSettings(next);if(RutaClaraAndroid){await RutaClaraAndroid.setAutomationConfig({enabled:false,minimumPerKm:next.minimumPerKm,fuelPrice:0,kmPerLiter:0,maintenancePerKm:0,otherCostPerKm:0,targetNetPerHour:next.targetNetPerHour,maxPickupDistanceKm:next.maxPickupDistanceKm});}}
  const tabs:Tab[]=['INICIO','ANALIZAR','HISTORIAL','AJUSTES','ANDROID'];
  return <View style={{flex:1,backgroundColor:C.bg}}>
   <View style={{paddingHorizontal:20,paddingTop:20,paddingBottom:12}}><Text style={{color:C.green,fontSize:11,fontWeight:'900',letterSpacing:2}}>COPILOTO DEL CONDUCTOR</Text><Text style={{color:C.text,fontSize:25,fontWeight:'900'}}>RUTA CLARA AI</Text></View>
