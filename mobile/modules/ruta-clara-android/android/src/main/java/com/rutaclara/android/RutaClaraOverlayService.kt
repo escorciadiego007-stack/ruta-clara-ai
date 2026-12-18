@@ -60,6 +60,7 @@ class RutaClaraOverlayService : Service() {
         textToSpeech?.language = Locale("es", "CO")
         val name = prefs.getString("driver_name", "")?.trim().orEmpty()
         speak(if (name.isBlank()) "Hola, conductor. ¿Cómo vas? Soy RUTA CLARA AI. Estoy listo para analizar tus carreras." else "Hola, $name. ¿Cómo vas? Soy RUTA CLARA AI. Estoy listo para analizar tus carreras.")
+        refreshPanelText()
       }
     }
     showAssistant()
@@ -205,9 +206,31 @@ class RutaClaraOverlayService : Service() {
         "\nPago por km: COP ${perKm}\nNeto estimado: COP ${net}\n$reason"
     } else if (paused) "Lectura detenida. Toca REANUDAR cuando quieras continuar."
     else "Todavía no tengo una oferta completa. Mantén visible la pantalla de inDrive."
+    announceOfferIfNeeded(decision, fare, km, perKm)
   }
 
-  private fun speak(message: String) {\n    if (speechReady) textToSpeech?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "ruta_clara_voice")\n  }\n\n  private fun executeDecision(action: String) {
+  private fun announceOfferIfNeeded(decision: String, fare: Long, km: Double, perKm: Long) {
+    if (!speechReady || fare <= 0L || km <= 0.0) return
+    val signature = prefs.getString("last_offer_signature", "") ?: return
+    if (signature.isBlank() || prefs.getString("last_spoken_offer_signature", "") == signature) return
+    val automaticDecision = if (prefs.getString("last_auto_offer_signature", "") == signature)
+      prefs.getString("last_auto_decision", "") ?: "" else ""
+    val rate = String.format(Locale("es", "CO"), "%.0f", perKm.toDouble())
+    val distance = String.format(Locale("es", "CO"), "%.1f", km)
+    val message = when {
+      automaticDecision == "ACCEPT" -> "¡Buena carrera! Pagan $fare pesos por $distance kilómetros, unos $rate pesos por kilómetro. Ya la acepté."
+      automaticDecision == "REJECT" -> "Esta carrera no cumple tus límites de ganancia. Ya la rechacé según tu configuración automática."
+      decision == "ACEPTAR" -> "¡Buena carrera! Pagan $fare pesos por $distance kilómetros, unos $rate pesos por kilómetro. Te recomiendo aceptarla."
+      decision == "RECHAZAR" -> "Esta carrera no conviene. Pagan $rate pesos por kilómetro y no alcanza tus límites de rentabilidad. Te recomiendo rechazarla."
+      else -> "Detecté una carrera de $fare pesos y $distance kilómetros. Necesito revisar más datos antes de recomendarte."
+    }
+    speak(message)
+    prefs.edit().putString("last_spoken_offer_signature", signature).apply()
+  }
+
+  private fun speak(message: String) {
+    if (speechReady) textToSpeech?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "ruta_clara_voice")
+  }\n\n  private fun executeDecision(action: String) {
     if (prefs.getBoolean("copilot_paused", false)) {
       Toast.makeText(this, "Primero reanuda RUTA CLARA AI", Toast.LENGTH_SHORT).show()
       return
