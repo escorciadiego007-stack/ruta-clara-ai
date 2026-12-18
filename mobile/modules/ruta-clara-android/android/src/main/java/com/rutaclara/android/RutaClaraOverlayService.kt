@@ -188,7 +188,7 @@ class RutaClaraOverlayService : Service() {
     val decision=if(offerIsFresh) prefs.getString("last_offer_recommendation","") ?: "" else ""
     recommendationView?.text=when {
       paused -> "Estoy en pausa"; decision=="ACEPTAR" -> "✓  CARRERA RENTABLE"
-      decision=="RECHAZAR" -> "⚠  NO ES RENTABLE"; decision=="REVISAR" -> "◇  NECESITO REVISAR"
+      decision=="RECHAZAR" -> "⚠  NO ES RENTABLE"; decision=="REVISAR" -> "◇  ESPERAR / CONFIRMAR"
       else -> "Estoy analizando las ofertas…"
     }
     val fare=if(offerIsFresh) prefs.getLong("last_offer_fare",0L) else 0L
@@ -197,17 +197,16 @@ class RutaClaraOverlayService : Service() {
     val pickupKm=if(offerIsFresh) prefs.getFloat("last_offer_pickup_km",-1f).toDouble() else -1.0
     val minutes=prefs.getInt("last_offer_minutes",0); val perKm=prefs.getLong("last_offer_per_km",0L)
     val net=prefs.getLong("last_offer_net",0L)
-    val suggested=prefs.getLong("last_offer_suggested_amount",0L)
     detailView?.text=if(fare>0 && totalKm>0) {
       "Pago: COP "+fare+
         (if(pickupKm>=0) "\nRecogida: "+String.format(Locale("es","CO"),"%.1f",pickupKm)+" km" else "")+
         (if(tripKm>0) "\nRecorrido: "+String.format(Locale("es","CO"),"%.1f",tripKm)+" km" else "")+
         "\nDistancia total: "+String.format(Locale("es","CO"),"%.1f",totalKm)+" km"+
         (if(minutes>0) "  •  "+minutes+" min" else "")+
-        "\nPago por km total: COP "+perKm+"\nNeto estimado: COP "+net+(if(suggested>fare) "\nPrecio sugerido: COP "+suggested else "")
+        "\nPago por km total: COP "+perKm+"\nNeto estimado: COP "+net
     } else if(paused) "Lectura detenida. Toca REANUDAR cuando quieras continuar."
     else "La lectura y el análisis ocurren en segundo plano; no muestro la transcripción de pantalla."
-    announceOfferIfNeeded(decision,fare,km,perKm)
+    announceOfferIfNeeded(decision,fare,totalKm,perKm)
   }
 
   private fun announceOfferIfNeeded(decision:String,fare:Long,km:Double,perKm:Long) {
@@ -222,9 +221,9 @@ class RutaClaraOverlayService : Service() {
       automaticDecision=="ACCEPT" -> "La oferta cumple tus criterios. Envié la acción de aceptar; verifica que la plataforma confirme el viaje."
       automaticDecision=="REJECT" -> "La oferta no cumple tus criterios. Envié la acción de rechazar; verifica que la plataforma confirme el rechazo."
       decision=="ACEPTAR" -> "Detecté una carrera de "+fare+" pesos por "+distance+" kilómetros, unos "+rate+" pesos por kilómetro. Te recomiendo aceptarla."
-      decision=="RECHAZAR" && prefs.getString("last_offer_package","")=="sinet.startup.inDriver" -> "Esta oferta está por debajo de tus límites. El precio que te recomiendo proponer es "+prefs.getLong("last_offer_suggested_amount",0L)+" pesos."
+      decision=="RECHAZAR" -> "Esta oferta no cumple tus límites. Te recomiendo rechazarla."
       decision=="RECHAZAR" -> "Esta carrera no conviene. El ingreso es de "+rate+" pesos por kilómetro. Te recomiendo rechazarla."
-      else -> "Detecté una carrera de "+fare+" pesos y "+distance+" kilómetros. Necesito revisar más datos antes de recomendarte."
+      else -> "Detecté una oferta de "+fare+" pesos y "+distance+" kilómetros. Necesito confirmar los datos antes de recomendar aceptar o rechazar."
     }
     speak(message); prefs.edit().putString("last_spoken_offer_signature",signature).apply()
   }
