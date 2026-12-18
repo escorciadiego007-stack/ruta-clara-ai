@@ -66,12 +66,22 @@ class RutaClaraOverlayService : Service() {
     textToSpeech = TextToSpeech(this) { status ->
       speechReady = status == TextToSpeech.SUCCESS
       if (speechReady) {
-        val language = textToSpeech?.setLanguage(Locale("es", "CO")) ?: TextToSpeech.LANG_NOT_SUPPORTED
+        val engine = textToSpeech
+        var language = engine?.setLanguage(Locale("es", "CO")) ?: TextToSpeech.LANG_NOT_SUPPORTED
+        if (language == TextToSpeech.LANG_MISSING_DATA || language == TextToSpeech.LANG_NOT_SUPPORTED) {
+          language = engine?.setLanguage(Locale("es", "ES")) ?: TextToSpeech.LANG_NOT_SUPPORTED
+        }
+        if (language == TextToSpeech.LANG_MISSING_DATA || language == TextToSpeech.LANG_NOT_SUPPORTED) {
+          language = engine?.setLanguage(Locale.getDefault()) ?: TextToSpeech.LANG_NOT_SUPPORTED
+        }
         speechReady = language != TextToSpeech.LANG_MISSING_DATA && language != TextToSpeech.LANG_NOT_SUPPORTED
+        if (speechReady) engine?.setSpeechRate(2.0f)
         val name = prefs.getString("driver_name", "")?.trim().orEmpty()
-        speak(if (name.isBlank()) "RUTA CLARA AI activado. Estoy listo para analizar tus viajes."
-          else "Hola, " + name + ". RUTA CLARA AI activado. Estoy listo para analizar tus viajes.")
-        refreshPanelText()
+        if (speechReady) {
+          speak(if (name.isBlank()) "RUTA CLARA AI activado. Estoy listo para analizar tus viajes."
+            else "Hola, " + name + ". RUTA CLARA AI activado. Estoy listo para analizar tus viajes.")
+          refreshPanelText()
+        }
       }
     }
     showAssistant()
