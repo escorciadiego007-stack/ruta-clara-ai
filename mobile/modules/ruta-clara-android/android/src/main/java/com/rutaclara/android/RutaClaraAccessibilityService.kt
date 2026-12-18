@@ -189,8 +189,22 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       val raw = match.groups[1]?.value ?: match.groups[2]?.value
       raw?.replace(Regex("[^0-9]"), "")?.toLongOrNull()
     }.distinct()
-    if (distinctFares.size != 1 || (!isInDriveDetail && fareMatches.size != 1)) return
-    val fare = distinctFares.first()
+    // Si hay varias tarifas visibles en una misma pantalla, no asociamos por error
+    // los kilómetros de una oferta con el precio de otra. Bloqueamos acciones hasta
+    // disponer de una tarjeta individual identificable.
+    if (distinctFares.size > 1 || (!isInDriveDetail && fareMatches.size > 1)) {
+      prefs.edit()
+        .putInt("visible_multi_offer_count", distinctFares.size.coerceAtLeast(fareMatches.size))
+        .putLong("visible_multi_offer_at", System.currentTimeMillis())
+        .putLong("last_offer_analyzed_at", 0L)
+        .putString("last_offer_recommendation", "REVISAR")
+        .putString("last_offer_reason", "Detecté varias ofertas en pantalla. No mezclaré sus tarifas y distancias; necesito identificar cada oferta por separado.")
+        .apply()
+      sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
+      return
+    }
+    prefs.edit().putInt("visible_multi_offer_count", 0).apply()
+    val fare = distinctFares.firstOrNull() ?: return
     if (fare !in 1000L..2000000L) return
 
     val distanceRegex = Regex("([0-9]+(?:[.,][0-9]+)?)\\s*(km|kil[oó]metros?|metros?)", RegexOption.IGNORE_CASE)
