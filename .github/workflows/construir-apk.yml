@@ -7,6 +7,10 @@ on:
     paths:
       - "mobile/**"
       - ".github/workflows/construir-apk.yml"
+  pull_request:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/construir-apk.yml"
 
 jobs:
   android:
