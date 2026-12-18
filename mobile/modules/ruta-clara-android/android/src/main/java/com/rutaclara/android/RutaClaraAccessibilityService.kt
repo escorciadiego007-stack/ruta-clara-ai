@@ -233,13 +233,15 @@ class RutaClaraAccessibilityService : AccessibilityService() {
 
   private val offerFareRegex = Regex("(?:COL\\s*\\$|COP|\\$)\\s*([0-9][0-9., ]{2,})|([0-9][0-9., ]{3,})\\s*(?:COP|pesos)", RegexOption.IGNORE_CASE)
   private val offerDistanceRegex = Regex("([0-9]+(?:[.,][0-9]+)?)\\s*(km|kil[oó]metros?|m|metros?)\\b", RegexOption.IGNORE_CASE)
+  private val offerContextRegex = Regex("recogida|destino|viaje|oferta|pasajero|conductor|minutos?|\\bkm\\b", RegexOption.IGNORE_CASE)
 
   private fun collectOfferCardTexts(node: AccessibilityNodeInfo?, out: MutableList<Pair<Int, String>>, depth: Int) {
     if (node == null || depth > 22 || out.size >= 30 || !node.isVisibleToUser) return
     val subtree = StringBuilder()
     collectVisibleText(node, subtree, 0)
     val candidate = subtree.toString().trim()
-    if (offerFareRegex.findAll(candidate).count() == 1 && offerDistanceRegex.containsMatchIn(candidate)) {
+    if (offerFareRegex.findAll(candidate).count() == 1 &&
+      (offerDistanceRegex.containsMatchIn(candidate) || offerContextRegex.containsMatchIn(candidate))) {
       val normalized = clean(candidate)
       if (out.none { clean(it.second) == normalized }) {
         val bounds = Rect()
