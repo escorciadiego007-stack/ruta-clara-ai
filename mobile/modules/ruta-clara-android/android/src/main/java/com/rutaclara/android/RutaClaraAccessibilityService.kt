@@ -275,7 +275,11 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       if (prefix.contains("~") || pickupLabel.containsMatchIn(prefix) || pickupLabel.containsMatchIn(suffix)) pickups.add(km)
       else trips.add(km)
     }
-    val pickupKm = if (pkg == "sinet.startup.inDriver" && pickups.size == 1) pickups[0] else null
+    if (pickups.size > 1) {
+      storeWaitingOffer(pkg, fare, -1f, "Hay varias distancias posibles de recogida. ESPERAR / CONFIRMAR.")
+      return
+    }
+    val pickupKm = pickups.singleOrNull()
     if (pkg == "sinet.startup.inDriver" && pickupKm == null) {
       storeWaitingOffer(pkg, fare, -1f, "No identifiqué la distancia de recogida. ESPERAR / CONFIRMAR.")
       return
