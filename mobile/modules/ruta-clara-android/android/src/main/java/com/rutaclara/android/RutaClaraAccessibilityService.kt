@@ -184,14 +184,35 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val cards = mutableListOf<String>()
     collectOfferCardTexts(root, cards, 0)
     when {
-      cards.isEmpty() -> storeNoOffer(pkg)
       cards.size > 1 -> {
         storeWaitingOffer(pkg, 0L, -1f, "Hay varias ofertas visibles. No voy a mezclar sus datos; abre una sola oferta para analizarla.")
         prefs.edit().putInt("last_visible_offer_count", cards.size).apply()
       }
-      else -> {
+      cards.size == 1 -> {
         evaluateOfferCard(pkg, cards.single())
         prefs.edit().putInt("last_visible_offer_count", 1).apply()
+      }
+      else -> {
+        // Algunas versiones de inDrive dividen precio y distancias entre nodos hermanos.
+        // Si hay exactamente un precio en toda la pantalla, usamos el texto completo como
+        // respaldo; si aparecen varios precios, nunca mezclamos ofertas.
+        val screenText = StringBuilder().also { collectVisibleText(root, it, 0) }.toString().trim()
+        val screenFareCount = offerFareRegex.findAll(screenText).count()
+        val screenDistanceCount = offerDistanceRegex.findAll(screenText).count()
+        when {
+          screenFareCount == 1 && screenDistanceCount >= 1 -> {
+            evaluateOfferCard(pkg, screenText)
+            prefs.edit().putInt("last_visible_offer_count", 1).apply()
+          }
+          screenFareCount > 1 -> {
+            storeWaitingOffer(pkg, 0L, -1f, "Hay varias ofertas o precios visibles. Abre una sola oferta para analizarla.")
+            prefs.edit().putInt("last_visible_offer_count", screenFareCount).apply()
+          }
+          else -> {
+            storeNoOffer(pkg)
+            prefs.edit().putInt("last_visible_offer_count", 0).apply()
+          }
+        }
       }
     }
     sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
