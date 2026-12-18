@@ -21,6 +21,8 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 
 class RutaClaraOverlayService : Service() {
   private var windowManager: WindowManager? = null
@@ -30,6 +32,8 @@ class RutaClaraOverlayService : Service() {
   private var statusView: TextView? = null
   private var recommendationView: TextView? = null
   private var detailView: TextView? = null
+  private var textToSpeech: TextToSpeech? = null
+  private var speechReady = false
   private val channelId = "ruta_clara_overlay"
   private var receiverRegistered = false
   private var expanded = false
@@ -50,6 +54,14 @@ class RutaClaraOverlayService : Service() {
       .setOngoing(true).build())
     if (!prefs.getBoolean("copilot_active", false) || !android.provider.Settings.canDrawOverlays(this)) { stopSelf(); return }
     windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+    textToSpeech = TextToSpeech(this) { status ->
+      speechReady = status == TextToSpeech.SUCCESS
+      if (speechReady) {
+        textToSpeech?.language = Locale("es", "CO")
+        val name = prefs.getString("driver_name", "")?.trim().orEmpty()
+        speak(if (name.isBlank()) "Hola, conductor. ¿Cómo vas? Soy RUTA CLARA AI. Estoy listo para analizar tus carreras." else "Hola, $name. ¿Cómo vas? Soy RUTA CLARA AI. Estoy listo para analizar tus carreras.")
+      }
+    }
     showAssistant()
     val filter = IntentFilter("com.rutaclara.android.NEW_NOTICE").apply { addAction("com.rutaclara.android.SCREEN_UPDATED") }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) registerReceiver(noticeReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -128,8 +140,8 @@ class RutaClaraOverlayService : Service() {
       LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
 
     val assistantOrb = TextView(this).apply {
-      text = "✦"
-      textSize = 27f
+      text = "🤖"
+      textSize = 30f
       typeface = Typeface.DEFAULT_BOLD
       gravity = Gravity.CENTER
       setTextColor(Color.WHITE)
@@ -140,13 +152,13 @@ class RutaClaraOverlayService : Service() {
       }
       elevation = dp(12).toFloat()
       setOnClickListener { togglePanel(!expanded) }
-      contentDescription = "Abrir asistente RUTA CLARA AI"
+      contentDescription = "Abrir asistente robot RUTA CLARA AI. Está observando ofertas."
     }
     orb = assistantOrb
     container.addView(card, FrameLayout.LayoutParams(dp(300), -2, Gravity.END or Gravity.TOP).apply {
       rightMargin = dp(4); topMargin = dp(68)
     })
-    container.addView(assistantOrb, FrameLayout.LayoutParams(dp(58), dp(58), Gravity.END or Gravity.TOP))
+    container.addView(assistantOrb, FrameLayout.LayoutParams(dp(64), dp(64), Gravity.END or Gravity.TOP))
     panel = card
     root = container
     refreshPanelText()
@@ -161,7 +173,7 @@ class RutaClaraOverlayService : Service() {
   private fun togglePanel(show: Boolean) {
     expanded = show
     panel?.visibility = if (show) View.VISIBLE else View.GONE
-    orb?.text = if (show) "×" else "✦"
+    orb?.text = if (show) "×" else "🤖"
   }
 
   private fun refreshPanelText() {
@@ -195,7 +207,7 @@ class RutaClaraOverlayService : Service() {
     else "Todavía no tengo una oferta completa. Mantén visible la pantalla de inDrive."
   }
 
-  private fun executeDecision(action: String) {
+  private fun speak(message: String) {\n    if (speechReady) textToSpeech?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "ruta_clara_voice")\n  }\n\n  private fun executeDecision(action: String) {
     if (prefs.getBoolean("copilot_paused", false)) {
       Toast.makeText(this, "Primero reanuda RUTA CLARA AI", Toast.LENGTH_SHORT).show()
       return
