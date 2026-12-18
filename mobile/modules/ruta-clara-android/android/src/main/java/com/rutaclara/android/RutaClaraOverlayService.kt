@@ -19,6 +19,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -31,7 +32,7 @@ class RutaClaraOverlayService : Service() {
   private var windowManager: WindowManager? = null
   private var root: FrameLayout? = null
   private var panel: LinearLayout? = null
-  private var orb: TextView? = null
+  private var orb: View? = null
   private var statusView: TextView? = null
   private var recommendationView: TextView? = null
   private var detailView: TextView? = null
@@ -131,12 +132,15 @@ class RutaClaraOverlayService : Service() {
     card.addView(button("DESACTIVAR ASISTENTE", { deactivate() }, Color.rgb(82,48,60)),
       LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(8) })
 
-    val assistantOrb = TextView(this).apply {
-      text = "🤖"; textSize = 31f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
-      background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-        intArrayOf(Color.rgb(10,24,55), Color.rgb(0,140,220), Color.rgb(255,145,35))).apply {
-        shape = GradientDrawable.OVAL; setStroke(dp(3), Color.rgb(92,235,255))
+    val assistantOrb = ImageView(this).apply {
+      setImageResource(R.drawable.ruta_clara_mascot)
+      scaleType = ImageView.ScaleType.CENTER_CROP
+      background = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        setColor(Color.rgb(10, 24, 55))
+        setStroke(dp(3), Color.rgb(92, 235, 255))
       }
+      clipToOutline = true
       elevation = dp(18).toFloat()
       contentDescription = "Asistente flotante RUTA CLARA AI. Toca para abrir."
       setOnTouchListener { _, event ->
@@ -175,7 +179,6 @@ class RutaClaraOverlayService : Service() {
 
   private fun togglePanel(show: Boolean) {
     expanded=show; panel?.visibility=if(show) View.VISIBLE else View.GONE
-    orb?.text=if(show) "×" else "🤖"
     overlayParams?.width=if(show) dp(318) else dp(78)
     try { root?.let { windowManager?.updateViewLayout(it,overlayParams) } } catch (_:Exception) {}
   }
