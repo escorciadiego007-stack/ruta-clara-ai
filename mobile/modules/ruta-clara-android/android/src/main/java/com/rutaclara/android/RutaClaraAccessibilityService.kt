@@ -57,6 +57,9 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val analyzedAt = prefs.getLong("last_offer_analyzed_at", 0L)
     if (analyzedAt <= 0L || System.currentTimeMillis() - analyzedAt > 30000L) return false
     val pkg = root.packageName?.toString() ?: return false
+    // La acción debe ejecutarse en la misma aplicación que produjo la oferta analizada.
+    val analyzedPackage = prefs.getString("last_offer_package", "") ?: ""
+    if (analyzedPackage.isBlank() || pkg != analyzedPackage) return false
 
     if (action == "SET_AND_MAKE_OFFER") {
       if (pkg != "sinet.startup.inDriver") return false
@@ -228,9 +231,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       .putString("last_offer_package", pkg).putLong("last_offer_analyzed_at", System.currentTimeMillis()).apply()
 
     if (prefs.getBoolean("automatic_execution_enabled", false) &&
-      prefs.getString("last_auto_offer_signature", "") != signature &&
-      prefs.getString("last_auto_offer_attempt_signature", "") != signature) {
-      prefs.edit().putString("last_auto_offer_attempt_signature", signature).apply()
+      prefs.getString("last_auto_offer_signature", "") != signature) {
       var actionSent = false
       var action = ""
       if (decision == "ACEPTAR") {
