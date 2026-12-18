@@ -43,6 +43,13 @@ jobs:
       - name: Instalar dependencias
         run: npm install --no-audit --no-fund
 
+      - name: Preparar recursos gráficos para validar Expo
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y imagemagick
+          mkdir -p assets
+          convert -background none assets/ruta-clara-icon.svg -resize 1024x1024 assets/ruta-clara-icon.png
+
       - name: Validar configuración de Expo
         run: npx expo config --type public
 
