@@ -170,12 +170,6 @@ class RutaClaraOverlayService : Service() {
     orb = assistantOrb
     val orbFrame = FrameLayout(this)
     orbFrame.addView(assistantOrb, FrameLayout.LayoutParams(dp(64),dp(64),Gravity.CENTER))
-    val activityDot = TextView(this).apply {
-      text="●"; textSize=13f; setTextColor(Color.rgb(75,255,157)); gravity=Gravity.CENTER
-      background=GradientDrawable().apply { shape=GradientDrawable.OVAL; setColor(Color.rgb(9,28,42)); setStroke(dp(1),Color.WHITE) }
-      elevation=dp(20).toFloat()
-    }
-    orbFrame.addView(activityDot,FrameLayout.LayoutParams(dp(20),dp(20),Gravity.END or Gravity.BOTTOM))
     container.addView(card,FrameLayout.LayoutParams(dp(300),-2,Gravity.END or Gravity.TOP).apply { rightMargin=dp(4); topMargin=dp(72) })
     container.addView(orbFrame,FrameLayout.LayoutParams(dp(70),dp(70),Gravity.END or Gravity.TOP))
     panel=card; root=container; refreshPanelText()
