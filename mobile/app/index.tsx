@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as Speech from 'expo-speech';
-import { Alert, AppState, PermissionsAndroid, Platform, ScrollView, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, AppState, PermissionsAndroid, Platform, ScrollView, Switch, Text, TouchableOpacity, View, Image } from 'react-native';
 import { requireNativeModule } from 'expo-modules-core';
 import { Card, Label, Btn, Field, C } from '../src/components/UI';
 import { DriverSettings, Offer, DEFAULT_SETTINGS } from '../src/lib/types';
@@ -206,7 +206,7 @@ export default function Home() {
  async function update<K extends keyof DriverSettings>(key:K,value:string){const next={...settings,[key]:Number(value)||0};setSettings(next);await saveSettings(next);}
  const tabs:Tab[]=['INICIO','ANALIZAR','HISTORIAL','AJUSTES','ANDROID'];
  return <View style={{flex:1,backgroundColor:C.bg}}>
-  <View style={{paddingHorizontal:20,paddingTop:20,paddingBottom:12}}><Text style={{color:C.green,fontSize:11,fontWeight:'900',letterSpacing:2}}>COPILOTO DEL CONDUCTOR</Text><Text style={{color:C.text,fontSize:25,fontWeight:'900'}}>RUTA CLARA AI</Text></View>
+  <View style={{paddingHorizontal:20,paddingTop:20,paddingBottom:12,flexDirection:'row',alignItems:'center'}}><Image source={require('../assets/ruta-clara-mascot.webp')} style={{width:54,height:54,borderRadius:14,marginRight:12}}/><View><Text style={{color:C.green,fontSize:11,fontWeight:'900',letterSpacing:2}}>COPILOTO DEL CONDUCTOR</Text><Text style={{color:C.text,fontSize:25,fontWeight:'900'}}>RUTA CLARA AI</Text></View></View>
   <ScrollView contentContainerStyle={{paddingHorizontal:18,paddingBottom:24}}>
    {tab==='INICIO'&&<><Text style={{color:C.muted,marginBottom:14}}>Tu jornada, bajo control.</Text>
     <Card><Label>ASISTENTE DE VOZ</Label><Btn title={voiceActive?'DESACTIVAR ASISTENTE':'ACTIVAR ASISTENTE DE VOZ'} onPress={toggleVoice}/><Text style={{color:C.muted,fontSize:12,marginTop:8}}>{voiceActive?'Asistente activado. Puedes detenerlo cuando quieras.':'Al activarlo, RUTA CLARA AI confirma que está listo para analizar tus viajes.'}</Text></Card>
