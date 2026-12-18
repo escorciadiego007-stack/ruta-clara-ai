@@ -19,8 +19,9 @@ function parseCapturedNotice(n:CapturedNotice):ParsedNotice {
  const distances=[...raw.matchAll(/(\d+(?:[.,]\d+)?)\s*(?:km|kil[oó]metros?)\b/gi)];
  const duration=raw.match(/(\d{1,3})\s*(?:min|minutos?)\b/i);
  const fare=money?Number((money[1]||money[2]).replace(/[. ,]/g,'')):null;
- // Una notificación con varias distancias no permite saber cuál es la recogida y cuál el recorrido.
- const km=distances.length===1?Number(distances[0][1].replace(',','.')):null;
+ // Las notificaciones de inDrive no separan de forma fiable recogida y recorrido.
+ // Tampoco usamos avisos con varias distancias para emitir una recomendación.
+ const km=distances.length===1&&platform!=='inDrive'?Number(distances[0][1].replace(',','.')):null;
  const minutes=duration?Number(duration[1]):null;
  return {fare:Number.isFinite(fare as number)?fare:null,km:Number.isFinite(km as number)?km:null,minutes:Number.isFinite(minutes as number)?minutes:null,platform,raw};
 }
