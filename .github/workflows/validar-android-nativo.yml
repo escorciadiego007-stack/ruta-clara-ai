@@ -64,3 +64,5 @@ jobs:
           retention-days: 7
 
 # Validación de la última revisión de RUTA CLARA AI.
+
+# Compilar el commit funcional más reciente.
