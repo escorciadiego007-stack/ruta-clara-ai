@@ -63,7 +63,16 @@ class RutaClaraAndroidModule : Module() {
 
     AsyncFunction("openAccessibilitySettings") {
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
-      launchSettings(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), Intent(Settings.ACTION_SETTINGS))
+      // Android 16 permite abrir directamente los detalles del servicio.
+      // En fabricantes/versiones que no implementen esta pantalla, abrir la lista general.
+      val component = ComponentName(context, RutaClaraAccessibilityService::class.java)
+      val detailIntent = Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
+        .putExtra(Intent.EXTRA_COMPONENT_NAME, component.flattenToString())
+      launchSettings(
+        context,
+        detailIntent,
+        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+      )
     }
 
     AsyncFunction("getCurrentLocation") {
