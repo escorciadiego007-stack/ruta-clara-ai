@@ -190,13 +190,16 @@ class RutaClaraOverlayService : Service() {
     val active=prefs.getBoolean("copilot_active",false); val paused=prefs.getBoolean("copilot_paused",false)
     statusView?.text=when { !active -> "●  DESACTIVADO"; paused -> "●  EN PAUSA"; else -> "●  ANALIZANDO EN SEGUNDO PLANO" }
     statusView?.setTextColor(if(paused) Color.rgb(255,194,76) else Color.rgb(102,239,190))
-    val decision=prefs.getString("last_offer_recommendation","") ?: ""
+    val analyzedAt=prefs.getLong("last_offer_analyzed_at",0L)
+    val offerIsFresh=analyzedAt>0L && System.currentTimeMillis()-analyzedAt<=30000L
+    val decision=if(offerIsFresh) prefs.getString("last_offer_recommendation","") ?: "" else ""
     recommendationView?.text=when {
       paused -> "Estoy en pausa"; decision=="ACEPTAR" -> "✓  CARRERA RENTABLE"
       decision=="RECHAZAR" -> "⚠  NO ES RENTABLE"; decision=="REVISAR" -> "◇  NECESITO REVISAR"
       else -> "Estoy analizando las ofertas…"
     }
-    val fare=prefs.getLong("last_offer_fare",0L); val km=prefs.getFloat("last_offer_km",0f).toDouble()
+    val fare=if(offerIsFresh) prefs.getLong("last_offer_fare",0L) else 0L
+    val km=if(offerIsFresh) prefs.getFloat("last_offer_km",0f).toDouble() else 0.0
     val minutes=prefs.getInt("last_offer_minutes",0); val perKm=prefs.getLong("last_offer_per_km",0L)
     val net=prefs.getLong("last_offer_net",0L)
     val suggested=prefs.getLong("last_offer_suggested_amount",0L)
@@ -210,7 +213,7 @@ class RutaClaraOverlayService : Service() {
   }
 
   private fun announceOfferIfNeeded(decision:String,fare:Long,km:Double,perKm:Long) {
-    if(!speechReady || fare<=0L || km<=0.0) return
+    if(!speechReady || fare<=0L || km<=0.0 || System.currentTimeMillis()-prefs.getLong("last_offer_analyzed_at",0L)>30000L) return
     val signature=prefs.getString("last_offer_signature","") ?: return
     if(signature.isBlank() || prefs.getString("last_spoken_offer_signature","")==signature) return
     val autoSignature=prefs.getString("last_auto_offer_signature","")
