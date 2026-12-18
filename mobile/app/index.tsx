@@ -79,23 +79,16 @@ export default function Home() {
    overlay:{title:'2 de 3 · Ventana flotante',message:'En los ajustes de Android, busca RUTA CLARA AI y activa “Permitir mostrar sobre otras aplicaciones”.',button:'ABRIR VENTANA FLOTANTE'},
    listener:{title:'3 de 3 · Acceso a notificaciones',message:'Autoriza RUTA CLARA AI en el acceso especial a notificaciones. Este acceso complementa la lectura de pantalla.',button:'ABRIR ACCESO A NOTIFICACIONES'}
   }[next];
-  Alert.alert(config.title,config.message,[{text:config.button,onPress:()=>void openAndroidSetting(next)},{text:'Continuar después',style:'cancel'}]);
+  Alert.alert(config.title,config.message,[{text:config.button,onPress:()=>void openAndroidSetting(next)},{text:'Continuar después',style:'cancel',onPress:()=>{permissionFlowActive.current=false;}}]);
  }
  async function requestAllNecessaryPermissions(){
   if(Platform.OS!=='android'||!RutaClaraAndroid)return;
   setAndroidLoading(true);
   permissionFlowActive.current=true;
   try{
-   let p:AndroidPermissions=await RutaClaraAndroid.getPermissionStatus();
-   // Estos permisos normales son complementarios y no deben interrumpir los tres accesos especiales.
-   if(!p.notifications&&Number(Platform.Version)>=33){
-    try{await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);}catch(_){}
-   }
-   p=await RutaClaraAndroid.getPermissionStatus();
-   if(!p.location){
-    try{await PermissionsAndroid.requestMultiple([PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION]);}catch(_){}
-   }
-   p=await RutaClaraAndroid.getPermissionStatus();
+   // El asistente guía únicamente los tres accesos especiales. Las notificaciones
+   // normales y la ubicación se solicitan desde sus botones independientes.
+   const p:AndroidPermissions=await RutaClaraAndroid.getPermissionStatus();
    setAndroidPermissions(p);
    promptNextSpecialPermission(p);
   }catch(e){
