@@ -120,17 +120,10 @@ class RutaClaraOverlayService : Service() {
     statusView = label("●  ANALIZANDO", 10f, Color.rgb(102,239,190), true)
     recommendationView = label("Estoy evaluando la carrera…", 15f, Color.WHITE, true)
     detailView = label("El análisis se mantiene oculto mientras trabajo.", 12f, Color.rgb(193,211,220))
-    val decisionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-    decisionRow.addView(button("ACEPTAR", { executeDecision("ACCEPT") }, Color.rgb(18,130,86)), LinearLayout.LayoutParams(0,-2,1f))
-    decisionRow.addView(button("RECHAZAR", { executeDecision("REJECT") }, Color.rgb(151,57,67)), LinearLayout.LayoutParams(0,-2,1f).apply { leftMargin = dp(8) })
-    val offerRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-    offerRow.addView(button("PROPONER PRECIO", { proposePrice() }, Color.rgb(27,112,145)), LinearLayout.LayoutParams(-1,-2))
     val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
     controls.addView(button("PAUSAR", { pause() }, Color.rgb(65,78,91)), LinearLayout.LayoutParams(0,-2,1f))
     controls.addView(button("REANUDAR", { resume() }, Color.rgb(35,100,100)), LinearLayout.LayoutParams(0,-2,1f).apply { leftMargin = dp(7) })
     card.addView(titleRow); card.addView(statusView); card.addView(recommendationView); card.addView(detailView)
-    card.addView(decisionRow, LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(7) })
-    card.addView(offerRow, LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(7) })
     card.addView(controls, LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(8) })
     card.addView(button("DESACTIVAR ASISTENTE", { deactivate() }, Color.rgb(82,48,60)),
       LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(8) })
