@@ -213,13 +213,16 @@ class RutaClaraOverlayService : Service() {
   }
 
   private fun announceOfferIfNeeded(decision:String,fare:Long,km:Double,perKm:Long) {
-    if(!speechReady || fare<=0L || km<=0.0 || System.currentTimeMillis()-prefs.getLong("last_offer_analyzed_at",0L)>30000L) return
+    if(!speechReady || fare<=0L || System.currentTimeMillis()-prefs.getLong("last_offer_analyzed_at",0L)>30000L) return
     val signature=prefs.getString("last_offer_signature","") ?: return
     if(signature.isBlank() || prefs.getString("last_spoken_offer_signature","")==signature) return
     val rate=String.format(Locale("es","CO"),"%.0f",perKm.toDouble())
     val distance=String.format(Locale("es","CO"),"%.1f",km)
+    val reason=prefs.getString("last_offer_reason","") ?: ""
     val message=when {
+      km<=0.0 && decision=="REVISAR" -> "Detecté la tarifa y la distancia de recogida, pero no pude identificar los kilómetros del recorrido. Necesito revisar esta oferta."
       decision=="ACEPTAR" -> "Detecté una carrera de "+fare+" pesos por "+distance+" kilómetros, unos "+rate+" pesos por kilómetro. Te recomiendo aceptarla."
+      decision=="RECHAZAR" && reason.contains("recogida",ignoreCase=true) -> "La distancia de recogida supera tu límite configurado. Te recomiendo rechazar esta carrera."
       decision=="RECHAZAR" && prefs.getString("last_offer_package","")=="sinet.startup.inDriver" -> "Esta oferta está por debajo de tus límites. El precio que te recomiendo proponer es "+prefs.getLong("last_offer_suggested_amount",0L)+" pesos."
       decision=="RECHAZAR" -> "Esta carrera no conviene. El ingreso es de "+rate+" pesos por kilómetro. Te recomiendo rechazarla."
       else -> "Detecté una carrera de "+fare+" pesos y "+distance+" kilómetros. Necesito revisar más datos antes de recomendarte."
