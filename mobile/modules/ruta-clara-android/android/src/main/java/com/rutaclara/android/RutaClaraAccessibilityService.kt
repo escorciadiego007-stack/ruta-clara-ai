@@ -295,7 +295,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       val value = match.groupValues[1].replace(",", ".").toDoubleOrNull() ?: continue
       val unit = clean(match.groupValues[2])
       val km = if (unit == "m" || unit.startsWith("metro")) value / 1000.0 else value
-      val pickupLabel = Regex("recogida|hasta el conductor|distancia al conductor|distancia de recogida|para recogerte|por ti")
+      val pickupLabel = Regex("recogida|hasta el conductor|distancia al conductor|distancia de recogida|para recogerte|por ti|de ti|hasta ti|hacia ti|a tu ubicacion|desde tu ubicacion|distancia hasta ti|por recogerte")
       if (prefix.contains("~") || pickupLabel.containsMatchIn(prefix) || pickupLabel.containsMatchIn(suffix)) pickups.add(km)
       else trips.add(km)
     }
