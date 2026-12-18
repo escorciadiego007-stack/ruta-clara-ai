@@ -205,6 +205,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
   private fun storeNoOffer(pkg: String) {
     prefs.edit()
       .putString("last_offer_signature", "")
+      .putString("last_spoken_offer_signature", "")
       .putString("last_offer_recommendation", "")
       .putString("last_offer_reason", "Esperando una oferta visible.")
       .putLong("last_offer_fare", 0L)
@@ -221,7 +222,8 @@ class RutaClaraAccessibilityService : AccessibilityService() {
   }
 
   private fun storeWaitingOffer(pkg: String, fare: Long, pickupKm: Float, reason: String) {
-    val signature = "$pkg|WAIT|$fare|$pickupKm|" + (System.currentTimeMillis() / 1500L)
+    // Firma estable: los eventos repetidos de la misma pantalla no deben repetir el aviso de voz.
+    val signature = "$pkg|WAIT|$fare|$pickupKm|${reason.hashCode()}"
     prefs.edit().putString("last_offer_signature", signature)
       .putString("last_offer_recommendation", "REVISAR").putString("last_offer_reason", reason)
       .putLong("last_offer_fare", fare).putFloat("last_offer_km", 0f)
