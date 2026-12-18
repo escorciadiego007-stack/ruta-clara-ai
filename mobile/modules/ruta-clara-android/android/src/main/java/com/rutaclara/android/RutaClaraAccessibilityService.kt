@@ -237,11 +237,9 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       if (decision == "ACEPTAR") {
         action = "ACCEPT"
         actionSent = performVisibleAction(action, null)
-      } else if (decision == "RECHAZAR" && pkg == "sinet.startup.inDriver" && suggestedAmount > fare) {
-        // En inDrive intentamos negociar solo si el campo y el botón son inequívocos.
-        action = "MAKE_OFFER"
-        actionSent = performVisibleAction("SET_AND_MAKE_OFFER", suggestedAmount.toString())
       } else if (decision == "RECHAZAR") {
+        // RECHAZAR significa rechazar la carrera en todas las plataformas.
+        // La negociación de precio en inDrive queda como acción manual independiente.
         action = "REJECT"
         actionSent = performVisibleAction(action, null)
       }
