@@ -181,7 +181,9 @@ class RutaClaraOverlayService : Service() {
 
   private fun refreshPanelText() {
     val active=prefs.getBoolean("copilot_active",false); val paused=prefs.getBoolean("copilot_paused",false)
-    statusView?.text=when { !active -> "●  DESACTIVADO"; paused -> "●  EN PAUSA"; else -> "●  ANALIZANDO EN SEGUNDO PLANO" }
+    val analyzedAt=prefs.getLong("last_offer_analyzed_at",0L)
+    val offerIsFresh=analyzedAt>0L && System.currentTimeMillis()-analyzedAt<=30000L
+    statusView?.text=when { !active -> "●  DESACTIVADO"; paused -> "●  EN PAUSA"; offerIsFresh -> "●  OFERTA DETECTADA"; else -> "●  ESPERANDO OFERTA" }
     statusView?.setTextColor(if(paused) Color.rgb(255,194,76) else Color.rgb(102,239,190))
     val analyzedAt=prefs.getLong("last_offer_analyzed_at",0L)
     val offerIsFresh=analyzedAt>0L && System.currentTimeMillis()-analyzedAt<=30000L
@@ -189,7 +191,7 @@ class RutaClaraOverlayService : Service() {
     recommendationView?.text=when {
       paused -> "Estoy en pausa"; decision=="ACEPTAR" -> "✓  CARRERA RENTABLE"
       decision=="RECHAZAR" -> "⚠  NO ES RENTABLE"; decision=="REVISAR" -> "◇  ESPERAR / CONFIRMAR"
-      else -> "Estoy analizando las ofertas…"
+      else -> "ESPERANDO UNA OFERTA"
     }
     val fare=if(offerIsFresh) prefs.getLong("last_offer_fare",0L) else 0L
     val totalKm=if(offerIsFresh) prefs.getFloat("last_offer_km",0f).toDouble() else 0.0
@@ -217,7 +219,9 @@ class RutaClaraOverlayService : Service() {
   }
 
   private fun announceOfferIfNeeded(decision:String,fare:Long,km:Double,perKm:Long) {
-    if(!speechReady || fare<=0L || km<=0.0 || System.currentTimeMillis()-prefs.getLong("last_offer_analyzed_at",0L)>30000L) return
+    if(!speechReady || System.currentTimeMillis()-prefs.getLong("last_offer_analyzed_at",0L)>30000L) return
+    if(fare<=0L && decision!="REVISAR") return
+    if(fare>0L && km<=0.0 && decision!="REVISAR") return
     val signature=prefs.getString("last_offer_signature","") ?: return
     if(signature.isBlank() || prefs.getString("last_spoken_offer_signature","")==signature) return
     val autoSignature=prefs.getString("last_auto_offer_signature","")
