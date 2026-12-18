@@ -63,8 +63,8 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     }
 
     val labels = when (action) {
-      "ACCEPT" -> setOf("aceptar", "aceptar viaje", "confirmar viaje")
-      "REJECT" -> setOf("rechazar", "rechazar viaje", "no gracias")
+      "ACCEPT" -> setOf("aceptar", "aceptar viaje", "aceptar oferta", "aceptar solicitud", "confirmar", "confirmar viaje", "tomar viaje")
+      "REJECT" -> setOf("rechazar", "rechazar viaje", "rechazar oferta", "declinar", "no gracias")
       "MAKE_OFFER" -> setOf("ofertar", "hacer oferta", "enviar oferta")
       else -> return false
     }
@@ -145,18 +145,17 @@ class RutaClaraAccessibilityService : AccessibilityService() {
    * reconocido, no realiza ninguna acción.
    */
   private fun evaluateOfferAndAct(pkg: String, text: String) {
-    if (!prefs.getBoolean("automatic_execution_enabled", false) ||
-      !prefs.getBoolean("copilot_active", false) ||
-      prefs.getBoolean("copilot_paused", false)) return
+    if (!prefs.getBoolean("copilot_active", false) || prefs.getBoolean("copilot_paused", false)) return
 
-    val fareMatch = Regex("(?:\\$\\s*|COP\\s*)([0-9][0-9., ]{3,})|([0-9][0-9., ]{3,})\\s*(?:COP|pesos)", RegexOption.IGNORE_CASE).find(text)
+    // Detectar importes, distancia y duración en el contenido visible de la oferta.
+    val fareMatch = Regex("(?:\\$\\s*|COP\\s*)([0-9][0-9., ]{2,})|([0-9][0-9., ]{2,})\\s*(?:COP|pesos)", RegexOption.IGNORE_CASE).find(text)
     val kmMatch = Regex("([0-9]+(?:[.,][0-9]+)?)\\s*(?:km|kil[oó]metros?)", RegexOption.IGNORE_CASE).find(text)
     val minMatch = Regex("([0-9]{1,3})\\s*(?:min|minutos?)", RegexOption.IGNORE_CASE).find(text)
-    val fareRaw = fareMatch?.groups?.get(1)?.value ?: fareMatch?.groups?.get(2)?.value ?: return
-    val fare = fareRaw.replace(Regex("[., ]"), "").toDoubleOrNull() ?: return
-    val km = kmMatch?.groupValues?.get(1)?.replace(",", ".")?.toDoubleOrNull() ?: return
-    val minutes = minMatch?.groupValues?.get(1)?.toDoubleOrNull() ?: return
-    if (fare <= 0 || km <= 0 || minutes <= 0) return
+    val fareRaw = fareMatch?.groups?.get(1)?.value ?: fareMatch?.groups?.get(2)?.value
+    val fare = fareRaw?.replace(Regex("[., ]"), "")?.toLongOrNull() ?: return
+    val km = kmMatch?.groupValues?.get(1)?.replace(",", ".")?.toFloatOrNull() ?: 0f
+    val minutes = minMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    if (fare <= 0L || km <= 0f) return
 
     val minimumPerKm = prefs.getFloat("auto_minimum_per_km", 2500f).toDouble()
     val fuelPrice = prefs.getFloat("auto_fuel_price", 15000f).toDouble()
@@ -164,36 +163,46 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val maintenance = prefs.getFloat("auto_maintenance_per_km", 350f).toDouble()
     val otherCosts = prefs.getFloat("auto_other_costs_per_km", 100f).toDouble()
     val targetPerHour = prefs.getFloat("auto_target_per_hour", 18000f).toDouble()
-    val net = fare - ((fuelPrice / kmPerLiter) + maintenance + otherCosts) * km
+    val perKm = fare / km
+    val estimatedCosts = ((fuelPrice / kmPerLiter) + maintenance + otherCosts) * km
+    val net = fare - estimatedCosts
+    val netPerHour = if (minutes > 0) net / (minutes / 60.0) else 0.0
     val decision = when {
-      fare / km < minimumPerKm || net <= 0 -> "REJECT"
-      net / (minutes / 60.0) >= targetPerHour -> "ACCEPT"
-      else -> return // REVISAR: nunca toma una decisión ambigua.
+      perKm < minimumPerKm || net <= 0 -> "RECHAZAR"
+      minutes <= 0 -> "REVISAR"
+      netPerHour >= targetPerHour -> "ACEPTAR"
+      else -> "REVISAR"
+    }
+    val reason = when (decision) {
+      "ACEPTAR" -> "Buena tarifa por kilómetro y ganancia estimada por encima de tu objetivo."
+      "RECHAZAR" -> "La tarifa por kilómetro o la ganancia neta estimada está por debajo de tus límites."
+      else -> if (minutes <= 0) "Falta detectar el tiempo del viaje; revisa la oferta antes de decidir."
+        else "La oferta no supera con claridad tus límites de rentabilidad; conviene revisarla."
     }
     val signature = "$pkg|$fare|$km|$minutes"
+    prefs.edit()
+      .putString("last_offer_signature", signature)
+      .putString("last_offer_recommendation", decision)
+      .putString("last_offer_reason", reason)
+      .putLong("last_offer_fare", fare)
+      .putFloat("last_offer_km", km)
+      .putInt("last_offer_minutes", minutes)
+      .putLong("last_offer_per_km", perKm.toLong())
+      .putLong("last_offer_net", net.toLong())
+      .putString("last_offer_package", pkg)
+      .putLong("last_offer_analyzed_at", System.currentTimeMillis())
+      .apply()
+    sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
+
+    // La ejecución automática solo se permite si el conductor la habilitó.
+    // Nunca ejecuta una decisión ambigua ni repite una acción sobre la misma oferta.
+    if (!prefs.getBoolean("automatic_execution_enabled", false)) return
+    if (decision != "ACEPTAR" && decision != "RECHAZAR") return
     if (prefs.getString("last_auto_offer_signature", "") == signature) return
-
-    // En inDrive solo intenta ofertar si la pantalla identifica claramente
-    // un flujo de contraoferta y hay un único campo editable y botón de oferta.
-    if (pkg == "sinet.startup.inDriver" &&
-      Regex("(contraoferta|tu oferta|hacer oferta)", RegexOption.IGNORE_CASE).containsMatchIn(text)) {
-      val requiredOffer = maxOf(minimumPerKm * km, ((fuelPrice / kmPerLiter) + maintenance + otherCosts) * km + targetPerHour * minutes / 60.0)
-      if (requiredOffer > fare) {
-        val entered = performVisibleAction("SET_OFFER_AMOUNT", requiredOffer.toLong().toString())
-        val sent = entered && performVisibleAction("MAKE_OFFER", null)
-        if (sent) {
-          prefs.edit().putString("last_auto_offer_signature", signature)
-            .putString("last_auto_decision", "MAKE_OFFER")
-            .putLong("last_auto_decision_at", System.currentTimeMillis()).apply()
-          sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
-          return
-        }
-      }
-    }
-
-    if (performVisibleAction(decision, null)) {
+    val action = if (decision == "ACEPTAR") "ACCEPT" else "REJECT"
+    if (performVisibleAction(action, null)) {
       prefs.edit().putString("last_auto_offer_signature", signature)
-        .putString("last_auto_decision", decision)
+        .putString("last_auto_decision", action)
         .putLong("last_auto_decision_at", System.currentTimeMillis()).apply()
       sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
     }
