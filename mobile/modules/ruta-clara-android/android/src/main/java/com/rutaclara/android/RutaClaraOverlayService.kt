@@ -216,19 +216,16 @@ class RutaClaraOverlayService : Service() {
     if(!speechReady || fare<=0L || km<=0.0 || System.currentTimeMillis()-prefs.getLong("last_offer_analyzed_at",0L)>30000L) return
     val signature=prefs.getString("last_offer_signature","") ?: return
     if(signature.isBlank() || prefs.getString("last_spoken_offer_signature","")==signature) return
-    val autoSignature=prefs.getString("last_auto_offer_signature","")
-    val automaticDecision=if(autoSignature==signature) prefs.getString("last_auto_decision","") ?: "" else ""
     val rate=String.format(Locale("es","CO"),"%.0f",perKm.toDouble())
     val distance=String.format(Locale("es","CO"),"%.1f",km)
     val message=when {
-      automaticDecision=="ACCEPT" -> "La oferta cumple tus criterios. Envié la acción de aceptar; verifica que la plataforma confirme el viaje."
-      automaticDecision=="REJECT" -> "La oferta no cumple tus criterios. Envié la acción de rechazar; verifica que la plataforma confirme el rechazo."
       decision=="ACEPTAR" -> "Detecté una carrera de "+fare+" pesos por "+distance+" kilómetros, unos "+rate+" pesos por kilómetro. Te recomiendo aceptarla."
       decision=="RECHAZAR" && prefs.getString("last_offer_package","")=="sinet.startup.inDriver" -> "Esta oferta está por debajo de tus límites. El precio que te recomiendo proponer es "+prefs.getLong("last_offer_suggested_amount",0L)+" pesos."
       decision=="RECHAZAR" -> "Esta carrera no conviene. El ingreso es de "+rate+" pesos por kilómetro. Te recomiendo rechazarla."
       else -> "Detecté una carrera de "+fare+" pesos y "+distance+" kilómetros. Necesito revisar más datos antes de recomendarte."
     }
-    speak(message); prefs.edit().putString("last_spoken_offer_signature",signature).apply()
+    speak(message)
+    prefs.edit().putString("last_spoken_offer_signature",signature).apply()
   }
 
   private fun speak(message:String) { if(speechReady) textToSpeech?.speak(message,TextToSpeech.QUEUE_FLUSH,null,"ruta_clara_voice") }
