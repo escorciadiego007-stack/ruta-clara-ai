@@ -185,8 +185,6 @@ class RutaClaraOverlayService : Service() {
     val offerIsFresh=analyzedAt>0L && System.currentTimeMillis()-analyzedAt<=30000L
     statusView?.text=when { !active -> "●  DESACTIVADO"; paused -> "●  EN PAUSA"; offerIsFresh -> "●  OFERTA DETECTADA"; else -> "●  ESPERANDO OFERTA" }
     statusView?.setTextColor(if(paused) Color.rgb(255,194,76) else Color.rgb(102,239,190))
-    val analyzedAt=prefs.getLong("last_offer_analyzed_at",0L)
-    val offerIsFresh=analyzedAt>0L && System.currentTimeMillis()-analyzedAt<=30000L
     val decision=if(offerIsFresh) prefs.getString("last_offer_recommendation","") ?: "" else ""
     recommendationView?.text=when {
       paused -> "Estoy en pausa"; decision=="ACEPTAR" -> "✓  CARRERA RENTABLE"
@@ -233,7 +231,7 @@ class RutaClaraOverlayService : Service() {
       automaticDecision=="REJECT" -> "La oferta no cumple tus criterios. Envié la acción de rechazar; verifica que la plataforma confirme el rechazo."
       decision=="ACEPTAR" -> "Detecté una carrera de "+fare+" pesos por "+distance+" kilómetros, unos "+rate+" pesos por kilómetro. Te recomiendo aceptarla."
       decision=="RECHAZAR" -> "Esta oferta no cumple tus límites. Te recomiendo rechazarla."
-      decision=="RECHAZAR" -> "Esta carrera no conviene. El ingreso es de "+rate+" pesos por kilómetro. Te recomiendo rechazarla."
+      decision=="REVISAR" && km<=0.0 -> "Todavía no puedo calcular esta oferta con seguridad. "+(prefs.getString("last_offer_reason","") ?: "Necesito confirmar los datos.")+" No la aceptes hasta completar la revisión."
       else -> "Detecté una oferta de "+fare+" pesos y "+distance+" kilómetros. Necesito confirmar los datos antes de recomendar aceptar o rechazar."
     }
     speak(message); prefs.edit().putString("last_spoken_offer_signature",signature).apply()
