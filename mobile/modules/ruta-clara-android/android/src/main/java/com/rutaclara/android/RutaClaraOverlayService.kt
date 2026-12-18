@@ -197,15 +197,22 @@ class RutaClaraOverlayService : Service() {
     val pickupKm=if(offerIsFresh) prefs.getFloat("last_offer_pickup_km",-1f).toDouble() else -1.0
     val minutes=prefs.getInt("last_offer_minutes",0); val perKm=prefs.getLong("last_offer_per_km",0L)
     val net=prefs.getLong("last_offer_net",0L)
-    detailView?.text=if(fare>0 && totalKm>0) {
-      "Pago: COP "+fare+
-        (if(pickupKm>=0) "\nRecogida: "+String.format(Locale("es","CO"),"%.1f",pickupKm)+" km" else "")+
+    val reason=if(offerIsFresh) prefs.getString("last_offer_reason","") ?: "" else ""
+    detailView?.text=when {
+      paused -> "Lectura detenida. Toca REANUDAR cuando quieras continuar."
+      !offerIsFresh -> "Esperando una oferta visible de inDrive. Revisa que el permiso de accesibilidad esté activo."
+      fare>0L && totalKm<=0.0 -> "Precio detectado: COP "+fare+
+        (if(pickupKm>=0) "\nRecogida: "+String.format(Locale("es","CO"),"%.2f",pickupKm)+" km" else "")+
+        "\n"+reason
+      fare>0L && totalKm>0.0 -> "Pago: COP "+fare+
+        (if(pickupKm>=0) "\nRecogida: "+String.format(Locale("es","CO"),"%.2f",pickupKm)+" km" else "")+
         (if(tripKm>0) "\nRecorrido: "+String.format(Locale("es","CO"),"%.1f",tripKm)+" km" else "")+
-        "\nDistancia total: "+String.format(Locale("es","CO"),"%.1f",totalKm)+" km"+
+        "\nDistancia total: "+String.format(Locale("es","CO"),"%.2f",totalKm)+" km"+
         (if(minutes>0) "  •  "+minutes+" min" else "")+
-        "\nPago por km total: COP "+perKm+"\nNeto estimado: COP "+net
-    } else if(paused) "Lectura detenida. Toca REANUDAR cuando quieras continuar."
-    else "La lectura y el análisis ocurren en segundo plano; no muestro la transcripción de pantalla."
+        "\nPago por km total: COP "+perKm+"\nNeto estimado: COP "+net+
+        (if(reason.isNotBlank()) "\n"+reason else "")
+      else -> "No pude separar con seguridad una oferta. ESPERAR / CONFIRMAR."
+    }
     announceOfferIfNeeded(decision,fare,totalKm,perKm)
   }
 
