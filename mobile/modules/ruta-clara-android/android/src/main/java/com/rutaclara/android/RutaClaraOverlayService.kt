@@ -184,7 +184,7 @@ class RutaClaraOverlayService : Service() {
     val analyzedAt=prefs.getLong("last_offer_analyzed_at",0L)
     val offerIsFresh=analyzedAt>0L && System.currentTimeMillis()-analyzedAt<=30000L
     statusView?.text=when { !active -> "●  DESACTIVADO"; paused -> "●  EN PAUSA"; offerIsFresh -> "●  OFERTA DETECTADA"; else -> "●  ESPERANDO OFERTA" }
-    statusView?.setTextColor(if(paused) Color.rgb(255,194,76) else Color.rgb(102,239,190))
+    statusView?.setTextColor(if(paused || !offerIsFresh) Color.rgb(255,194,76) else Color.rgb(102,239,190))
     val decision=if(offerIsFresh) prefs.getString("last_offer_recommendation","") ?: "" else ""
     recommendationView?.text=when {
       paused -> "Estoy en pausa"; decision=="ACEPTAR" -> "✓  CARRERA RENTABLE"
