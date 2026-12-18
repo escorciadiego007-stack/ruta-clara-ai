@@ -225,7 +225,8 @@ class RutaClaraOverlayService : Service() {
       automaticDecision=="ACCEPT" -> "La oferta cumple tus criterios. Envié la acción de aceptar; verifica que la plataforma confirme el viaje."
       automaticDecision=="REJECT" -> "La oferta no cumple tus criterios. Envié la acción de rechazar; verifica que la plataforma confirme el rechazo."
       decision=="ACEPTAR" -> "Detecté una carrera de "+fare+" pesos por "+distance+" kilómetros, unos "+rate+" pesos por kilómetro. Te recomiendo aceptarla."
-      decision=="RECHAZAR" && prefs.getString("last_offer_package","")=="sinet.startup.inDriver" && prefs.getFloat("last_offer_pickup_km",-1f)>prefs.getFloat("last_offer_max_pickup_km",5f) -> "La recogida supera tu distancia máxima configurada. Te recomiendo rechazar esta carrera; no conviene negociar el precio."\n      decision=="RECHAZAR" && prefs.getString("last_offer_package","")=="sinet.startup.inDriver" -> "Esta oferta no cumple tus límites de rentabilidad. Si inDrive permite una contraoferta, puedes proponer "+prefs.getLong("last_offer_suggested_amount",0L)+" pesos."
+      decision=="RECHAZAR" && prefs.getString("last_offer_package","")=="sinet.startup.inDriver" && prefs.getFloat("last_offer_pickup_km",-1f)>prefs.getFloat("last_offer_max_pickup_km",5f) -> "La recogida supera tu distancia máxima configurada. Te recomiendo rechazar esta carrera; no conviene negociar el precio."
+      decision=="RECHAZAR" && prefs.getString("last_offer_package","")=="sinet.startup.inDriver" -> "Esta oferta no cumple tus límites de rentabilidad. Si inDrive permite una contraoferta, puedes proponer "+prefs.getLong("last_offer_suggested_amount",0L)+" pesos."
       decision=="RECHAZAR" -> "Esta carrera no conviene. El ingreso es de "+rate+" pesos por kilómetro. Te recomiendo rechazarla."
       else -> "Detecté una carrera de "+fare+" pesos y "+distance+" kilómetros. Necesito revisar más datos antes de recomendarte."
     }
