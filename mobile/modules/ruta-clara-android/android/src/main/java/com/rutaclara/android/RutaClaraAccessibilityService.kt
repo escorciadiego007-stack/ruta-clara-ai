@@ -190,7 +190,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val distanceRegex = Regex("([0-9]+(?:[.,][0-9]+)?)\\s*(?:km|kil[oó]metros?)", RegexOption.IGNORE_CASE)
     val distances = distanceRegex.findAll(text).filter { match ->
       val prefix = text.substring(max(0, match.range.first - 32), match.range.first)
-      !prefix.contains("~") && !Regex("recogida|hasta el conductor|distancia al conductor").containsMatchIn(clean(prefix))
+      val suffix = text.substring(match.range.last + 1, minOf(text.length, match.range.last + 36))\n      !prefix.contains("~") && !Regex("recogida|hasta el conductor|distancia al conductor").containsMatchIn(clean(prefix)) &&\n        !Regex("recogida|recoger|conductor").containsMatchIn(clean(suffix))
     }.toList()
     // Si hay varias distancias visibles no adivinamos cuál corresponde al trayecto.
     if (distances.size != 1) return
@@ -200,9 +200,9 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val minuteMatches = Regex("([0-9]{1,3})\\s*(?:min|minutos?)", RegexOption.IGNORE_CASE).findAll(text).toList()
     val minutes = if (minuteMatches.size == 1) minuteMatches[0].groupValues[1].toIntOrNull() ?: 0 else 0
 
-    val pickupRegex = Regex("(?:recogida|recoger|distancia al conductor|hasta el conductor)[^0-9]{0,30}([0-9]+(?:[.,][0-9]+)?)\\s*(?:km|kil[oó]metros?)", RegexOption.IGNORE_CASE)
+    val pickupRegex = Regex("(?:recogida|recoger|distancia al conductor|hasta el conductor)[^0-9]{0,30}([0-9]+(?:[.,][0-9]+)?)\\s*(?:km|kil[oó]metros?)|([0-9]+(?:[.,][0-9]+)?)\\s*(?:km|kil[oó]metros?)[^.!?·]{0,30}(?:recogida|recoger|conductor)", RegexOption.IGNORE_CASE)
     val pickupMatches = pickupRegex.findAll(text).toList()
-    val pickupKm = if (pickupMatches.size == 1) pickupMatches[0].groupValues[1].replace(",", ".").toDoubleOrNull() else null
+    val pickupKm = if (pickupMatches.size == 1) (pickupMatches[0].groups[1]?.value ?: pickupMatches[0].groups[2]?.value)?.replace(",", ".")?.toDoubleOrNull() else null
     val maxPickupKm = prefs.getFloat("auto_max_pickup_km", 3f).toDouble()
     val minimumPerKm = prefs.getFloat("auto_minimum_per_km", 2500f).toDouble()
     val fuelPrice = prefs.getFloat("auto_fuel_price", 15000f).toDouble()
@@ -239,7 +239,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       prefs.getString("last_auto_offer_signature", "") != signature) {
       var actionSent = false
       var action = ""
-      if (decision == "ACEPTAR") {
+      if (decision == "ACEPTAR" && pickupKm != null) {
         action = "ACCEPT"
         actionSent = performVisibleAction(action, null)
       } else if (decision == "RECHAZAR") {
