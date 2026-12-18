@@ -232,9 +232,9 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       else -> "REVISAR"
     }
     val reason = when (decision) {
-      "ACEPTAR" -> "La tarifa por kilómetro y la ganancia estimada superan tus límites."
-      "RECHAZAR" -> if (pickupKm != null && pickupKm > maxPickupKm) "La recogida supera tu distancia máxima configurada." else "La tarifa o la ganancia neta estimada están por debajo de tus límites."
-      else -> "Faltan datos o la oferta no supera con claridad tus límites."
+      "ACEPTAR" -> "La tarifa y la ganancia estimada superan tus límites considerando recogida y viaje."
+      "RECHAZAR" -> if (pickupKm != null && pickupKm > maxPickupKm) "La recogida supera tu distancia máxima configurada." else "La tarifa o la ganancia neta estimada están por debajo de tus límites considerando todos los kilómetros."
+      else -> if (pickupKm == null) "No se identificó con seguridad la distancia hasta la recogida; se necesita revisar la ruta." else "Falta el tiempo de recogida o algún dato para calcular la rentabilidad total."
     }
     val signature = "$pkg|$fare|$totalKm|$totalMinutes"
     val suggestedAmount = ceil(max(minimumPerKm, costPerKm + if (totalMinutes > 0) targetPerHour * (totalMinutes / 60.0) / totalKm else minimumPerKm) * totalKm / 1000.0).toLong() * 1000L
