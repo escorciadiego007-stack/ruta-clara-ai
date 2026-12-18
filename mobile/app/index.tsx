@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as Speech from 'expo-speech';
 import { Alert, AppState, PermissionsAndroid, Platform, ScrollView, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { requireNativeModule } from 'expo-modules-core';
@@ -26,7 +26,7 @@ function parseCapturedNotice(n:CapturedNotice):ParsedNotice {
 const RutaClaraAndroid = Platform.OS === 'android' ? requireNativeModule<any>('RutaClaraAndroid') : null;
 export default function Home() {
  const [tab,setTab]=useState<Tab>('INICIO'),[mode,setMode]=useState<Mode>('ASISTIDO');
- const [voiceActive,setVoiceActive]=useState(false);
+ const [voiceActive,setVoiceActive]=useState(false);\n const permissionFlowActive=useRef(false);
  const [androidPermissions,setAndroidPermissions]=useState<AndroidPermissions>({notifications:false,notificationListener:false,overlay:false,accessibility:false,location:false});
  const [capturedNotices,setCapturedNotices]=useState<CapturedNotice[]>([]);
  const [androidLoading,setAndroidLoading]=useState(false);
@@ -67,38 +67,41 @@ export default function Home() {
   }
   await refreshAndroid();
  }
+ function promptNextSpecialPermission(p:AndroidPermissions){
+  const next=!p.accessibility?'accessibility':!p.overlay?'overlay':!p.notificationListener?'listener':null;
+  if(!next){
+   permissionFlowActive.current=false;
+   Alert.alert('Permisos configurados','Los tres accesos especiales están autorizados: lectura de pantalla, ventana flotante y acceso a notificaciones. Ya puedes activar el copiloto.');
+   return;
+  }
+  const config={
+   accessibility:{title:'1 de 3 · Lectura de pantalla',message:'Activa RUTA CLARA AI en Servicios instalados o descargados dentro de Accesibilidad. Entra al servicio, activa el interruptor y confirma el aviso de Android.',button:'ABRIR ACCESIBILIDAD'},
+   overlay:{title:'2 de 3 · Ventana flotante',message:'En los ajustes de Android, busca RUTA CLARA AI y activa “Permitir mostrar sobre otras aplicaciones”.',button:'ABRIR VENTANA FLOTANTE'},
+   listener:{title:'3 de 3 · Acceso a notificaciones',message:'Autoriza RUTA CLARA AI en el acceso especial a notificaciones. Este acceso complementa la lectura de pantalla.',button:'ABRIR ACCESO A NOTIFICACIONES'}
+  }[next];
+  Alert.alert(config.title,config.message,[{text:config.button,onPress:()=>void openAndroidSetting(next)},{text:'Continuar después',style:'cancel'}]);
+ }
  async function requestAllNecessaryPermissions(){
   if(Platform.OS!=='android'||!RutaClaraAndroid)return;
   setAndroidLoading(true);
+  permissionFlowActive.current=true;
   try{
-   let p=await RutaClaraAndroid.getPermissionStatus();
-   // Notificaciones y ubicación son permisos complementarios: si el conductor los
-   // rechaza, no debemos bloquear la configuración de accesibilidad y ventana flotante.
+   let p:AndroidPermissions=await RutaClaraAndroid.getPermissionStatus();
+   // Estos permisos normales son complementarios y no deben interrumpir los tres accesos especiales.
    if(!p.notifications&&Number(Platform.Version)>=33){
-    try { await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS); } catch(_) {}
+    try{await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);}catch(_){}
    }
    p=await RutaClaraAndroid.getPermissionStatus();
    if(!p.location){
-    try { await PermissionsAndroid.requestMultiple([PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION]); } catch(_) {}
+    try{await PermissionsAndroid.requestMultiple([PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION]);}catch(_){}
    }
-   await refreshAndroid();
    p=await RutaClaraAndroid.getPermissionStatus();
-   // Primero se habilita la función esencial: lectura de pantalla.
-   if(!p.accessibility){
-    Alert.alert('Permiso necesario para leer ofertas','Activa RUTA CLARA AI en la lista de servicios de accesibilidad. En la pantalla de Android entra en RUTA CLARA AI y activa el interruptor; confirma el aviso del sistema.',[{text:'Abrir accesibilidad',onPress:()=>void openAndroidSetting('accessibility')},{text:'Ahora no',style:'cancel'}]);
-    return;
-   }
-   if(!p.overlay){
-    Alert.alert('Permiso de ventana flotante','En Android, busca RUTA CLARA AI en la lista de aplicaciones y activa “Permitir mostrar sobre otras aplicaciones”.', [{text:'Abrir permiso',onPress:()=>void openAndroidSetting('overlay')},{text:'Ahora no',style:'cancel'}]);
-    return;
-   }
-   if(!p.notificationListener){
-    Alert.alert('Acceso opcional a avisos de viajes','Este acceso permite leer notificaciones compatibles. No es necesario para habilitar la lectura directa de pantalla. Si deseas activarlo, autoriza RUTA CLARA AI en la pantalla del sistema.',[{text:'Abrir acceso',onPress:()=>void openAndroidSetting('listener')},{text:'Después',style:'cancel'}]);
-    return;
-   }
-   Alert.alert('Configuración lista','Los permisos esenciales están concedidos. Ya puedes activar el copiloto. La lectura comenzará únicamente cuando pulses ACTIVAR.');
-  }catch(e){Alert.alert('Permisos de Android','No fue posible completar la configuración. Puedes autorizar cada función desde esta pantalla.');}
-  finally{setAndroidLoading(false);}
+   setAndroidPermissions(p);
+   promptNextSpecialPermission(p);
+  }catch(e){
+   permissionFlowActive.current=false;
+   Alert.alert('Permisos de Android','No fue posible consultar los permisos. Comprueba que la aplicación esté actualizada e inténtalo de nuevo.');
+  }finally{setAndroidLoading(false);}
  }
  async function openAndroidSetting(kind:'listener'|'overlay'|'accessibility'){
   if(!RutaClaraAndroid)return;
@@ -106,7 +109,7 @@ export default function Home() {
    if(kind==='listener')await RutaClaraAndroid.openNotificationListenerSettings();
    if(kind==='overlay')await RutaClaraAndroid.openOverlaySettings();
    if(kind==='accessibility')await RutaClaraAndroid.openAccessibilitySettings();
-  }catch(e){Alert.alert('No se pudo abrir Ajustes','Abre los permisos desde los ajustes de Android.');}
+  }catch(e){Alert.alert('No se pudo abrir Ajustes','Abre este permiso desde los ajustes de Android.');}
  }
  async function refreshNotices(){
   setAndroidLoading(true);await refreshAndroid();setAndroidLoading(false);
@@ -147,7 +150,19 @@ export default function Home() {
   if(tab==='ANDROID')void refreshAndroid();
  },[tab]);
  useEffect(()=>{
-  const sub=AppState.addEventListener('change',state=>{if(state==='active'&&tab==='ANDROID')void refreshAndroid();});
+  const sub=AppState.addEventListener('change',state=>{
+   if(state!=='active')return;
+   void (async()=>{
+    await refreshAndroid();
+    if(permissionFlowActive.current&&RutaClaraAndroid){
+     try{
+      const p:AndroidPermissions=await RutaClaraAndroid.getPermissionStatus();
+      setAndroidPermissions(p);
+      promptNextSpecialPermission(p);
+     }catch(_){}
+    }
+   })();
+  });
   return ()=>sub.remove();
  },[tab]);
  const result=useMemo(()=>evaluateOffer({fare:Number(fare)||0,km:Number(km)||0.01,minutes:Number(minutes)||1},settings),[fare,km,minutes,settings]);
@@ -191,7 +206,11 @@ export default function Home() {
    </>}
    {tab==='ANALIZAR'&&<><Text style={{color:C.text,fontSize:21,fontWeight:'900',marginBottom:6}}>Análisis manual de prueba</Text><Text style={{color:C.amber,fontSize:12,marginBottom:12}}>Esta pantalla no busca viajes ni lee ofertas reales. Sirve únicamente para probar cálculos ingresando datos manualmente.</Text><Card><Field label="APLICACIÓN DE VIAJES" value={platform} onChange={setPlatform}/><Field label="ORIGEN" value={origin} onChange={setOrigin}/><Field label="DESTINO" value={destination} onChange={setDestination}/><Field label="VALOR OFRECIDO" value={fare} onChange={setFare} keyboardType="numeric" suffix="COP"/><Field label="DISTANCIA TOTAL" value={km} onChange={setKm} keyboardType="decimal-pad" suffix="km"/><Field label="DURACIÓN ESTIMADA" value={minutes} onChange={setMinutes} keyboardType="numeric" suffix="min"/></Card><Card><Label>RESULTADO DEL ANÁLISIS</Label><Text style={{fontSize:25,fontWeight:'900',color:result.decision==='ACEPTAR'?C.green:result.decision==='RECHAZAR'?C.red:C.amber}}>{result.decision}</Text><Text style={{color:C.muted,marginTop:6}}>{result.reason}</Text><View style={{height:1,backgroundColor:C.line,marginVertical:14}}/>{[['Ingreso bruto por km',cop(result.grossPerKm)],['Costo estimado por km',cop(result.costPerKm)],['Ganancia neta estimada',cop(result.estimatedNet)],['Ganancia neta por km',cop(result.netPerKm)],['Ganancia neta por hora',cop(result.netPerHour)]].map(([label,value])=><View key={label} style={{flexDirection:'row',justifyContent:'space-between',marginVertical:6}}><Text style={{color:C.muted,fontSize:12}}>{label}</Text><Text style={{color:C.text,fontWeight:'800'}}>{value}</Text></View>)}<Btn title="GUARDAR ANÁLISIS" onPress={analyze}/></Card></>}
    {tab==='ANDROID'&&<><Text style={{color:C.text,fontSize:21,fontWeight:'900',marginBottom:6}}>Conexión con Android</Text><Text style={{color:C.muted,fontSize:12,marginBottom:12}}>Autoriza cada función desde Android. Puedes revocar los permisos cuando quieras.</Text>
-    <Card><Label>CONFIGURACIÓN INICIAL DE PERMISOS</Label><Text style={{color:C.muted,fontSize:12,marginBottom:10}}>Solicita y configura, paso a paso, notificaciones, ubicación, lectura de avisos, ventana flotante y asistencia opcional. Android exige que autorices manualmente los accesos especiales.</Text><Btn title={androidLoading?'COMPROBANDO…':'SOLICITAR TODOS LOS PERMISOS NECESARIOS'} onPress={requestAllNecessaryPermissions}/><Text style={{color:C.muted,fontSize:11,marginTop:8}}>La ubicación se usa solo cuando la solicitas y mientras la aplicación está abierta; no activamos rastreo permanente ni ubicación en segundo plano.</Text></Card>
+    <Card><Label>TUS 3 ACCESOS PRINCIPALES</Label><Text style={{color:C.muted,fontSize:12,marginBottom:12}}>Estos son los tres permisos especiales que necesitas configurar. Los puedes autorizar aquí, sin buscarlos entre otros ajustes.</Text>
+     {[{key:'accessibility',title:'1. LECTURA DE PANTALLA',kind:'accessibility',ok:androidPermissions.accessibility},{key:'overlay',title:'2. VENTANA FLOTANTE',kind:'overlay',ok:androidPermissions.overlay},{key:'notificationListener',title:'3. ACCESO A NOTIFICACIONES',kind:'listener',ok:androidPermissions.notificationListener}].map(item=><View key={item.key} style={{paddingVertical:9,borderTopWidth:1,borderTopColor:C.line}}><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginBottom:7}}><Text style={{color:C.text,fontWeight:'900',fontSize:12,flex:1}}>{item.title}</Text><Text style={{color:item.ok?C.green:C.amber,fontSize:11,fontWeight:'900'}}>{item.ok?'AUTORIZADO':'PENDIENTE'}</Text></View><Btn title={item.ok?'REVISAR PERMISO':'AUTORIZAR'} onPress={()=>openAndroidSetting(item.kind as 'accessibility'|'overlay'|'listener')}/></View>)}
+     <Btn title={androidLoading?'COMPROBANDO…':'CONFIGURAR LOS 3 PASO A PASO'} onPress={requestAllNecessaryPermissions}/>
+    </Card>
+    <Card><Label>CONFIGURACIÓN INICIAL DE PERMISOS</Label><Text style={{color:C.muted,fontSize:12,marginBottom:10}}>Los permisos de notificaciones normales y ubicación son complementarios. Los tres accesos especiales se configuran en la tarjeta principal, uno por uno.</Text><Btn title={androidLoading?'COMPROBANDO…':'SOLICITAR TODOS LOS PERMISOS NECESARIOS'} onPress={requestAllNecessaryPermissions}/><Text style={{color:C.muted,fontSize:11,marginTop:8}}>La ubicación se usa solo cuando la solicitas y mientras la aplicación está abierta; no activamos rastreo permanente ni ubicación en segundo plano.</Text></Card>
     <Card><Label>NOTIFICACIONES DE RUTA CLARA</Label><Text style={{color:C.muted,fontSize:12,marginBottom:10}}>Permite que esta aplicación te envíe alertas. Android 13 o superior solicita autorización.</Text><Btn title={androidPermissions.notifications?'NOTIFICACIONES AUTORIZADAS':'ACTIVAR NOTIFICACIONES'} onPress={requestNotifications}/></Card>
     <Card><Label>UBICACIÓN DEL CONDUCTOR</Label><Text style={{color:C.muted,fontSize:12,marginBottom:10}}>Permite usar tu posición actual como origen del viaje. Solo se consulta cuando pulsas el botón y mientras RUTA CLARA AI está abierta; no rastreamos tu ubicación en segundo plano.</Text><Btn title={androidPermissions.location?"UBICACIÓN AUTORIZADA · ACTUALIZAR ORIGEN":"PERMITIR UBICACIÓN Y USAR COMO ORIGEN"} onPress={requestLocation}/><Text style={{color:androidPermissions.location?C.green:C.amber,fontSize:12,marginTop:8}}>{androidPermissions.location?"Permiso concedido":"Pendiente de autorización"}</Text></Card>
     <Card><Label>LECTURA DE AVISOS DE VIAJES</Label><Text style={{color:C.muted,fontSize:12,marginBottom:10}}>Autoriza el acceso especial para detectar notificaciones compatibles de Uber Driver, DiDi e inDrive.</Text><Btn title={androidPermissions.notificationListener?'ACCESO AUTORIZADO · REVISAR':'AUTORIZAR ACCESO A NOTIFICACIONES'} onPress={()=>openAndroidSetting('listener')}/><Text style={{color:androidPermissions.notificationListener?C.green:C.amber,fontSize:12,marginTop:8}}>{androidPermissions.notificationListener?'Permiso concedido':'Pendiente de autorización en Android'}</Text></Card>
