@@ -153,6 +153,10 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val root = rootInActiveWindow ?: event.source ?: return
     if (root.packageName?.toString() != pkg) return
 
+    // Cada cambio de pantalla invalida el análisis anterior antes de leer la oferta actual.
+    // Así un botón de una pantalla nueva nunca reutiliza una recomendación vieja.
+    prefs.edit().putLong("last_offer_analyzed_at", 0L).apply()
+
     val text = StringBuilder()
     collectVisibleText(root, text, 0)
     val captured = text.toString().trim().take(7000)
