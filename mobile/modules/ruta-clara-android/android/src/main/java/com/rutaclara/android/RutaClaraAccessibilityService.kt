@@ -308,7 +308,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       "RECHAZAR" -> if (pickupKm != null && pickupKm > maxPickupKm) "La recogida está a %.1f km y supera tu máximo de %.1f km.".format(Locale("es", "CO"), pickupKm, maxPickupKm) else "La tarifa o la ganancia neta estimada están por debajo de tus límites."
       else -> "Faltan datos o la oferta no supera con claridad tus límites."
     }
-    val signature = "$pkg|$fare|$tripKm|$minutes|" + (pickupKm ?: "?")
+    val signature = "$pkg|$fare|$tripKm|$minutes|${pickupKm ?: "?"}|$decision|${reason.hashCode()}"
     val suggestedAmount = ceil(max(minimumPerKm, costPerKm + if (minutes > 0) targetPerHour * (minutes / 60.0) / totalKm else minimumPerKm) * totalKm / 1000.0).toLong() * 1000L
     prefs.edit().putString("last_offer_signature", signature)
       .putString("last_offer_recommendation", decision).putString("last_offer_reason", reason)
