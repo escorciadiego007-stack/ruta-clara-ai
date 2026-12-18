@@ -192,20 +192,18 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       .putString("last_offer_package", pkg)
       .putLong("last_offer_analyzed_at", System.currentTimeMillis())
       .apply()
-    sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
-
-    // La ejecución automática solo se permite si el conductor la habilitó.
-    // Nunca ejecuta una decisión ambigua ni repite una acción sobre la misma oferta.
-    if (!prefs.getBoolean("automatic_execution_enabled", false)) return
-    if (decision != "ACEPTAR" && decision != "RECHAZAR") return
-    if (prefs.getString("last_auto_offer_signature", "") == signature) return
-    val action = if (decision == "ACEPTAR") "ACCEPT" else "REJECT"
-    if (performVisibleAction(action, null)) {
-      prefs.edit().putString("last_auto_offer_signature", signature)
-        .putString("last_auto_decision", action)
-        .putLong("last_auto_decision_at", System.currentTimeMillis()).apply()
-      sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
+    // El modo automático requiere autorización explícita y una oferta inequívoca.
+    val automaticEnabled = prefs.getBoolean("automatic_execution_enabled", false)
+    if (automaticEnabled && (decision == "ACEPTAR" || decision == "RECHAZAR") &&
+      prefs.getString("last_auto_offer_signature", "") != signature) {
+      val action = if (decision == "ACEPTAR") "ACCEPT" else "REJECT"
+      if (performVisibleAction(action, null)) {
+        prefs.edit().putString("last_auto_offer_signature", signature)
+          .putString("last_auto_decision", action)
+          .putLong("last_auto_decision_at", System.currentTimeMillis()).apply()
+      }
     }
+    sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
   }
 
   private fun collectVisibleText(node: AccessibilityNodeInfo?, out: StringBuilder, depth: Int) {
