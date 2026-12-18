@@ -1,3 +1,4 @@
+# Rebuild trigger: Java/Kotlin targets are aligned to JVM 17 in the app module.
 name: Construir APK de ASISTENTE AI
 
 on:
