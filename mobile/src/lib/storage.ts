@@ -12,7 +12,7 @@ export async function loadSettings(): Promise<DriverSettings> {
       kmPerLiter: 0,
       maintenancePerKm: 0,
       otherCostPerKm: 0,
-      maxPickupDistanceKm: Number.isFinite(Number(saved.maxPickupDistanceKm)) ? Number(saved.maxPickupDistanceKm) : 50
+      maxPickupDistanceKm: !Number.isFinite(Number(saved.maxPickupDistanceKm)) || Number(saved.maxPickupDistanceKm) === 5 ? 50 : Number(saved.maxPickupDistanceKm)
     };
   } catch { return DEFAULT_SETTINGS; }
 }
