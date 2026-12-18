@@ -188,14 +188,21 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     if (fare !in 1000L..2000000L) return
 
     val distanceRegex = Regex("([0-9]+(?:[.,][0-9]+)?)\\s*(?:km|kil[oó]metros?)", RegexOption.IGNORE_CASE)
-    val distances = distanceRegex.findAll(text).filter { match ->
-      val prefix = text.substring(max(0, match.range.first - 32), match.range.first)
-      !prefix.contains("~") && !Regex("recogida|hasta el conductor|distancia al conductor").containsMatchIn(clean(prefix))
-    }.toList()
-    // Si hay varias distancias visibles no adivinamos cuál corresponde al trayecto.
+    val allDistances = distanceRegex.findAll(text).toList()
+    val pickupDistances = allDistances.filter { match ->
+      val prefix = clean(text.substring(max(0, match.range.first - 48), match.range.first))
+      val suffix = clean(text.substring(match.range.last + 1, minOf(text.length, match.range.last + 49)))
+      prefix.contains("~") || Regex("recogida|hasta el conductor|distancia al conductor|para recogerte|por ti").containsMatchIn(prefix) ||
+        Regex("recogida|hasta el conductor|distancia al conductor").containsMatchIn(suffix)
+    }
+    val distances = allDistances.filterNot { it in pickupDistances }
+    // En inDrive separamos la recogida del recorrido. Si no se puede identificar, no se ejecuta una decisión automática.
     if (distances.size != 1) return
     val km = distances[0].groupValues[1].replace(",", ".").toFloatOrNull() ?: return
     if (km !in 0.2f..300f) return
+    val maxPickupKm = prefs.getFloat("auto_max_pickup_distance_km", 5f).toDouble().coerceAtLeast(0.1)
+    val pickupKm = if (pkg == "sinet.startup.inDriver" && pickupDistances.size == 1) pickupDistances[0].groupValues[1].replace(",", ".").toFloatOrNull()?.toDouble() else null
+    val pickupDistanceUnknown = pkg == "sinet.startup.inDriver" && pickupKm == null
 
     val minuteMatches = Regex("([0-9]{1,3})\\s*(?:min|minutos?)", RegexOption.IGNORE_CASE).findAll(text).toList()
     val minutes = if (minuteMatches.size == 1) minuteMatches[0].groupValues[1].toIntOrNull() ?: 0 else 0
@@ -211,6 +218,8 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val net = fare - costPerKm * km
     val netPerHour = if (minutes > 0) net / (minutes / 60.0) else 0.0
     val decision = when {
+      pickupKm != null && pickupKm > maxPickupKm -> "RECHAZAR"
+      pickupDistanceUnknown -> "REVISAR"
       grossPerKm < minimumPerKm || net <= 0 -> "RECHAZAR"
       minutes <= 0 -> "REVISAR"
       netPerHour >= targetPerHour -> "ACEPTAR"
@@ -218,10 +227,10 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     }
     val reason = when (decision) {
       "ACEPTAR" -> "La tarifa por kilómetro y la ganancia estimada superan tus límites."
-      "RECHAZAR" -> "La tarifa o la ganancia neta estimada están por debajo de tus límites."
-      else -> "Faltan datos o la oferta no supera con claridad tus límites."
+      "RECHAZAR" -> if (pickupKm != null && pickupKm > maxPickupKm) "La recogida está a %.1f km y supera tu máximo de %.1f km.".format(Locale("es", "CO"), pickupKm, maxPickupKm) else "La tarifa o la ganancia neta estimada están por debajo de tus límites."
+      else -> if (pickupDistanceUnknown) "No pude identificar con seguridad la distancia hasta la recogida; revisa esta oferta." else "Faltan datos o la oferta no supera con claridad tus límites."
     }
-    val signature = "$pkg|$fare|$km|$minutes"
+    val signature = "$pkg|$fare|$km|$minutes|${pickupKm ?: "?"}"
     val suggestedAmount = ceil(max(minimumPerKm, costPerKm + if (minutes > 0) targetPerHour * (minutes / 60.0) / km else minimumPerKm) * km / 1000.0).toLong() * 1000L
 
     prefs.edit().putString("last_offer_signature", signature).putString("last_offer_recommendation", decision)
