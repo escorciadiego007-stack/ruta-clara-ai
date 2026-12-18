@@ -190,7 +190,9 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val distanceRegex = Regex("([0-9]+(?:[.,][0-9]+)?)\\s*(?:km|kil[oó]metros?)", RegexOption.IGNORE_CASE)
     val distances = distanceRegex.findAll(text).filter { match ->
       val prefix = text.substring(max(0, match.range.first - 32), match.range.first)
-      val suffix = text.substring(match.range.last + 1, minOf(text.length, match.range.last + 36))\n      !prefix.contains("~") && !Regex("recogida|hasta el conductor|distancia al conductor").containsMatchIn(clean(prefix)) &&\n        !Regex("recogida|recoger|conductor").containsMatchIn(clean(suffix))
+      val suffix = text.substring(match.range.last + 1, minOf(text.length, match.range.last + 36))
+      !prefix.contains("~") && !Regex("recogida|hasta el conductor|distancia al conductor").containsMatchIn(clean(prefix)) &&
+        !Regex("recogida|recoger|conductor").containsMatchIn(clean(suffix))
     }.toList()
     // Si hay varias distancias visibles no adivinamos cuál corresponde al trayecto.
     if (distances.size != 1) return
