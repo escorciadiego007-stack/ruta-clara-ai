@@ -200,6 +200,10 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val minuteMatches = Regex("([0-9]{1,3})\\s*(?:min|minutos?)", RegexOption.IGNORE_CASE).findAll(text).toList()
     val minutes = if (minuteMatches.size == 1) minuteMatches[0].groupValues[1].toIntOrNull() ?: 0 else 0
 
+    val pickupRegex = Regex("(?:recogida|recoger|distancia al conductor|hasta el conductor)[^0-9]{0,30}([0-9]+(?:[.,][0-9]+)?)\\s*(?:km|kil[oó]metros?)", RegexOption.IGNORE_CASE)
+    val pickupMatches = pickupRegex.findAll(text).toList()
+    val pickupKm = if (pickupMatches.size == 1) pickupMatches[0].groupValues[1].replace(",", ".").toDoubleOrNull() else null
+    val maxPickupKm = prefs.getFloat("auto_max_pickup_km", 3f).toDouble()
     val minimumPerKm = prefs.getFloat("auto_minimum_per_km", 2500f).toDouble()
     val fuelPrice = prefs.getFloat("auto_fuel_price", 15000f).toDouble()
     val kmPerLiter = prefs.getFloat("auto_km_per_liter", 35f).toDouble().coerceAtLeast(0.1)
@@ -211,6 +215,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val net = fare - costPerKm * km
     val netPerHour = if (minutes > 0) net / (minutes / 60.0) else 0.0
     val decision = when {
+      pickupKm != null && pickupKm > maxPickupKm -> "RECHAZAR"
       grossPerKm < minimumPerKm || net <= 0 -> "RECHAZAR"
       minutes <= 0 -> "REVISAR"
       netPerHour >= targetPerHour -> "ACEPTAR"
@@ -218,7 +223,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     }
     val reason = when (decision) {
       "ACEPTAR" -> "La tarifa por kilómetro y la ganancia estimada superan tus límites."
-      "RECHAZAR" -> "La tarifa o la ganancia neta estimada están por debajo de tus límites."
+      "RECHAZAR" -> if (pickupKm != null && pickupKm > maxPickupKm) "La recogida supera tu distancia máxima configurada." else "La tarifa o la ganancia neta estimada están por debajo de tus límites."
       else -> "Faltan datos o la oferta no supera con claridad tus límites."
     }
     val signature = "$pkg|$fare|$km|$minutes"
@@ -227,7 +232,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     prefs.edit().putString("last_offer_signature", signature).putString("last_offer_recommendation", decision)
       .putString("last_offer_reason", reason).putLong("last_offer_fare", fare).putFloat("last_offer_km", km)
       .putInt("last_offer_minutes", minutes).putLong("last_offer_per_km", grossPerKm.toLong())
-      .putLong("last_offer_net", net.toLong()).putLong("last_offer_suggested_amount", suggestedAmount)
+       .putLong("last_offer_net", net.toLong()).putFloat("last_offer_pickup_km", (pickupKm ?: -1.0).toFloat()).putLong("last_offer_suggested_amount", suggestedAmount)
       .putString("last_offer_package", pkg).putLong("last_offer_analyzed_at", System.currentTimeMillis()).apply()
 
     if (prefs.getBoolean("automatic_execution_enabled", false) &&
