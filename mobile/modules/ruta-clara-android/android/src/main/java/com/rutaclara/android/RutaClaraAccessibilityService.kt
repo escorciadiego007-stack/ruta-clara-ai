@@ -215,7 +215,10 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       storeWaitingOffer(pkg, 0L, -1f, "El precio es ambiguo. ESPERAR / CONFIRMAR.")
       return
     }
-    val raw = fares[0].groups[1]?.value ?: fares[0].groups[2]?.value ?: return
+    val raw = fares[0].groups[1]?.value ?: fares[0].groups[2]?.value ?: run {
+      storeWaitingOffer(pkg, 0L, -1f, "No pude leer el precio de esta oferta. ESPERAR / CONFIRMAR.")
+      return
+    }
     val fare = raw.replace(Regex("[^0-9]"), "").toLongOrNull()
     if (fare == null || fare !in 1000L..2000000L) {
       storeWaitingOffer(pkg, 0L, -1f, "No pude reconocer el precio. ESPERAR / CONFIRMAR.")
