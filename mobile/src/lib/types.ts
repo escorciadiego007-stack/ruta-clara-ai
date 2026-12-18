@@ -6,9 +6,9 @@ export type Offer = {
 };
 export type DriverSettings = {
   minimumPerKm: number; fuelPrice: number; kmPerLiter: number;
-  maintenancePerKm: number; otherCostPerKm: number; targetNetPerHour: number;
+  maintenancePerKm: number; otherCostPerKm: number; targetNetPerHour: number; maxPickupKm: number;
 };
 export const DEFAULT_SETTINGS: DriverSettings = {
   minimumPerKm: 2500, fuelPrice: 15000, kmPerLiter: 35,
-  maintenancePerKm: 350, otherCostPerKm: 100, targetNetPerHour: 18000
+  maintenancePerKm: 350, otherCostPerKm: 100, targetNetPerHour: 18000, maxPickupKm: 3
 };
