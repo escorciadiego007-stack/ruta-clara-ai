@@ -201,7 +201,12 @@ export default function Home() {
    ]);
   }
  }
- async function update<K extends keyof DriverSettings>(key:K,value:string){const next={...settings,[key]:Number(value)||0};setSettings(next);await saveSettings(next);}
+ async function update<K extends keyof DriverSettings>(key:K,value:string){
+  const parsed=Number(value);
+  const numeric=Number.isFinite(parsed)?parsed:0;
+  const safe=key==='kmPerLiter'?Math.max(0.1,numeric):Math.max(0,numeric);
+  const next={...settings,[key]:safe};setSettings(next);await saveSettings(next);
+ }
  const tabs:Tab[]=['INICIO','ANALIZAR','HISTORIAL','AJUSTES','ANDROID'];
  return <View style={{flex:1,backgroundColor:C.bg}}>
   <View style={{paddingHorizontal:20,paddingTop:20,paddingBottom:12}}><Text style={{color:C.green,fontSize:11,fontWeight:'900',letterSpacing:2}}>COPILOTO DEL CONDUCTOR</Text><Text style={{color:C.text,fontSize:25,fontWeight:'900'}}>RUTA CLARA AI</Text></View>
