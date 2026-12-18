@@ -248,6 +248,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       node.getBoundsInScreen(bounds)
       // Solo eliminar la misma tarjeta repetida en el mismo punto de la jerarquía.
       // Dos tarjetas visualmente idénticas en posiciones distintas son dos ofertas.
+      // Este criterio se mantiene para no perder ofertas repetidas legítimas.
       if (out.none { it.first == bounds.top && clean(it.second) == normalized }) {
         out.add(bounds.top to candidate)
       }
