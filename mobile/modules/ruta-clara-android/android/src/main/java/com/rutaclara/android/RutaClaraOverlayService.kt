@@ -199,14 +199,19 @@ class RutaClaraOverlayService : Service() {
       else -> "Estoy analizando las ofertas…"
     }
     val fare=if(offerIsFresh) prefs.getLong("last_offer_fare",0L) else 0L
-    val km=if(offerIsFresh) prefs.getFloat("last_offer_km",0f).toDouble() else 0.0
+    val totalKm=if(offerIsFresh) prefs.getFloat("last_offer_km",0f).toDouble() else 0.0
+    val tripKm=if(offerIsFresh) prefs.getFloat("last_offer_trip_km",0f).toDouble() else 0.0
+    val pickupKm=if(offerIsFresh) prefs.getFloat("last_offer_pickup_km",-1f).toDouble() else -1.0
     val minutes=prefs.getInt("last_offer_minutes",0); val perKm=prefs.getLong("last_offer_per_km",0L)
     val net=prefs.getLong("last_offer_net",0L)
     val suggested=prefs.getLong("last_offer_suggested_amount",0L)
-    detailView?.text=if(fare>0 && km>0) {
-      "Pago: COP "+fare+"  •  "+String.format(Locale("es","CO"),"%.1f",km)+" km"+
+    detailView?.text=if(fare>0 && totalKm>0) {
+      "Pago: COP "+fare+
+        (if(pickupKm>=0) "\nRecogida: "+String.format(Locale("es","CO"),"%.1f",pickupKm)+" km" else "")+
+        (if(tripKm>0) "\nRecorrido: "+String.format(Locale("es","CO"),"%.1f",tripKm)+" km" else "")+
+        "\nDistancia total: "+String.format(Locale("es","CO"),"%.1f",totalKm)+" km"+
         (if(minutes>0) "  •  "+minutes+" min" else "")+
-        "\nPago por km: COP "+perKm+"\nNeto estimado: COP "+net+(if(suggested>fare) "\nPrecio sugerido: COP "+suggested else "")
+        "\nPago por km total: COP "+perKm+"\nNeto estimado: COP "+net+(if(suggested>fare) "\nPrecio sugerido: COP "+suggested else "")
     } else if(paused) "Lectura detenida. Toca REANUDAR cuando quieras continuar."
     else "La lectura y el análisis ocurren en segundo plano; no muestro la transcripción de pantalla."
     announceOfferIfNeeded(decision,fare,km,perKm)
