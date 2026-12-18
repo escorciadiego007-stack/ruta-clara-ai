@@ -75,7 +75,7 @@ class RutaClaraOverlayService : Service() {
           language = engine?.setLanguage(Locale.getDefault()) ?: TextToSpeech.LANG_NOT_SUPPORTED
         }
         speechReady = language != TextToSpeech.LANG_MISSING_DATA && language != TextToSpeech.LANG_NOT_SUPPORTED
-        if (speechReady) engine?.setSpeechRate(2.0f)
+        if (speechReady) engine?.setSpeechRate(1.0f)
         val name = prefs.getString("driver_name", "")?.trim().orEmpty()
         if (speechReady) {
           speak(if (name.isBlank()) "RUTA CLARA AI activado. Estoy listo para analizar tus viajes."
