@@ -274,7 +274,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     item.put("last_offer_suggested_amount", prefs.getLong("last_offer_suggested_amount", 0L))
     item.put("last_offer_package", prefs.getString("last_offer_package", "") ?: "")
     item.put("last_offer_analyzed_at", prefs.getLong("last_offer_analyzed_at", 0L))
-    item
+    return item
   }
 
   private fun restoreOffer(item: JSONObject) {
