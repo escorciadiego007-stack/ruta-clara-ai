@@ -19,7 +19,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.ImageView
+import org.json.JSONArray
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -75,7 +75,7 @@ class RutaClaraOverlayService : Service() {
           language = engine?.setLanguage(Locale.getDefault()) ?: TextToSpeech.LANG_NOT_SUPPORTED
         }
         speechReady = language != TextToSpeech.LANG_MISSING_DATA && language != TextToSpeech.LANG_NOT_SUPPORTED
-        if (speechReady) engine?.setSpeechRate(1.0f)
+        if (speechReady) engine?.setSpeechRate(2.0f)
         val name = prefs.getString("driver_name", "")?.trim().orEmpty()
         if (speechReady) {
           speak(if (name.isBlank()) "RUTA CLARA AI activado. Estoy listo para analizar tus viajes."
@@ -125,7 +125,7 @@ class RutaClaraOverlayService : Service() {
       visibility = View.GONE
     }
     val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-    titleRow.addView(label("🐺  RUTA CLARA AI", 15f, Color.rgb(93,224,255), true), LinearLayout.LayoutParams(0,-2,1f))
+    titleRow.addView(label("RUTA CLARA AI", 15f, Color.rgb(93,224,255), true), LinearLayout.LayoutParams(0,-2,1f))
     titleRow.addView(button("×", { togglePanel(false) }, Color.rgb(45,65,85)), LinearLayout.LayoutParams(dp(38),dp(36)))
     statusView = label("●  ANALIZANDO", 10f, Color.rgb(102,239,190), true)
     recommendationView = label("Estoy evaluando la carrera…", 15f, Color.WHITE, true)
@@ -138,9 +138,12 @@ class RutaClaraOverlayService : Service() {
     card.addView(button("DESACTIVAR ASISTENTE", { deactivate() }, Color.rgb(82,48,60)),
       LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(8) })
 
-    val assistantOrb = ImageView(this).apply {
-      setImageResource(R.drawable.ruta_clara_mascot)
-      scaleType = ImageView.ScaleType.CENTER_CROP
+    val assistantOrb = TextView(this).apply {
+      text = "DE"
+      textSize = 20f
+      typeface = Typeface.DEFAULT_BOLD
+      gravity = Gravity.CENTER
+      setTextColor(Color.WHITE)
       background = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
         setColor(Color.rgb(10, 24, 55))
@@ -148,7 +151,7 @@ class RutaClaraOverlayService : Service() {
       }
       clipToOutline = true
       elevation = dp(18).toFloat()
-      contentDescription = "Asistente flotante RUTA CLARA AI. Toca para abrir."
+      contentDescription = "Asistente flotante DE. Toca para abrir."
       setOnTouchListener { _, event ->
         val params = overlayParams ?: return@setOnTouchListener false
         when (event.action) {
@@ -222,6 +225,21 @@ class RutaClaraOverlayService : Service() {
         "\nPago por km total: COP "+perKm+"\nNeto estimado: COP "+net+
         (if(reason.isNotBlank()) "\n"+reason else "")
       else -> "No pude separar con seguridad una oferta. ESPERAR / CONFIRMAR."
+    }
+    val queueCount = prefs.getInt("last_offer_queue_count", 0)
+    if (queueCount > 1) {
+      val queue = try { JSONArray(prefs.getString("last_offer_queue_json", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+      val summary = StringBuilder("\n\nCOLA DE OFERTAS · orden de arriba hacia abajo")
+      for (i in 0 until minOf(queue.length(), 8)) {
+        val item = queue.optJSONObject(i) ?: continue
+        val itemFare = item.optLong("last_offer_fare", 0L)
+        val itemKm = item.optDouble("last_offer_km", 0.0)
+        val itemDecision = item.optString("last_offer_recommendation", "REVISAR")
+        summary.append("\n").append(i + 1).append(". COP ").append(itemFare)
+          .append(" · ").append(String.format(Locale("es", "CO"), "%.1f", itemKm)).append(" km · ").append(itemDecision)
+      }
+      if (queue.length() > 8) summary.append("\n… y ").append(queue.length() - 8).append(" más")
+      detailView?.text = (detailView?.text?.toString() ?: "") + summary.toString()
     }
     announceOfferIfNeeded(decision,fare,totalKm,perKm)
   }
