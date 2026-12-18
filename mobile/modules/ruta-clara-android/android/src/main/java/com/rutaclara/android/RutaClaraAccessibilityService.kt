@@ -237,6 +237,8 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       .putString("last_offer_reason", reason).putLong("last_offer_fare", fare).putFloat("last_offer_km", km)
       .putInt("last_offer_minutes", minutes).putLong("last_offer_per_km", grossPerKm.toLong())
       .putLong("last_offer_net", net.toLong()).putLong("last_offer_suggested_amount", suggestedAmount)
+      .putFloat("last_offer_pickup_km", (pickupKm ?: -1.0).toFloat())
+      .putFloat("last_offer_max_pickup_km", maxPickupKm.toFloat())
       .putString("last_offer_package", pkg).putLong("last_offer_analyzed_at", System.currentTimeMillis()).apply()
 
     if (prefs.getBoolean("automatic_execution_enabled", false) &&
