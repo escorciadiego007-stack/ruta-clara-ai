@@ -221,7 +221,7 @@ class RutaClaraOverlayService : Service() {
       else -> "No pude separar con seguridad una oferta. ESPERAR / CONFIRMAR."
     }
     val queueCount = prefs.getInt("last_offer_queue_count", 0)
-    if (queueCount > 1) {
+    if (offerIsFresh && queueCount > 1) {
       val queue = try { JSONArray(prefs.getString("last_offer_queue_json", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
       val summary = StringBuilder("\n\nCOLA DE OFERTAS · orden de arriba hacia abajo")
       for (i in 0 until minOf(queue.length(), 8)) {
