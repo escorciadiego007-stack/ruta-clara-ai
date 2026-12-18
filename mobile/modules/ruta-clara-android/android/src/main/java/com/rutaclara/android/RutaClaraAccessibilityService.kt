@@ -60,6 +60,19 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     // La acción debe ejecutarse en la misma aplicación que produjo la oferta analizada.
     val analyzedPackage = prefs.getString("last_offer_package", "") ?: ""
     if (analyzedPackage.isBlank() || pkg != analyzedPackage) return false
+    val recommendation = prefs.getString("last_offer_recommendation", "") ?: ""
+    val fare = prefs.getLong("last_offer_fare", 0L)
+    val totalKm = prefs.getFloat("last_offer_km", 0f)
+    if (fare <= 0L || totalKm <= 0f || recommendation == "REVISAR") return false
+    when (action) {
+      "ACCEPT" -> if (recommendation != "ACEPTAR") return false
+      "REJECT" -> if (recommendation != "RECHAZAR") return false
+      "MAKE_OFFER", "SET_OFFER_AMOUNT", "SET_AND_MAKE_OFFER" -> {
+        if (pkg != "sinet.startup.inDriver" || recommendation != "RECHAZAR") return false
+        val reason = prefs.getString("last_offer_reason", "") ?: ""
+        if (reason.contains("recogida está")) return false
+      }
+    }
 
     if (action == "SET_AND_MAKE_OFFER") {
       if (pkg != "sinet.startup.inDriver") return false
