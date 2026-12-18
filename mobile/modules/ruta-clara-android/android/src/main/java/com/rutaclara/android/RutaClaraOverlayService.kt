@@ -245,7 +245,9 @@ class RutaClaraOverlayService : Service() {
 
   private fun speak(message: String) {
     if (speechReady) textToSpeech?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "ruta_clara_voice")
-  }\n\n  private fun executeDecision(action: String) {
+  }
+
+  private fun executeDecision(action: String) {
     if (prefs.getBoolean("copilot_paused", false)) {
       Toast.makeText(this, "Primero reanuda RUTA CLARA AI", Toast.LENGTH_SHORT).show()
       return
