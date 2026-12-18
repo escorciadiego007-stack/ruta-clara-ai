@@ -133,7 +133,8 @@ export default function Home() {
    kmPerLiter:settings.kmPerLiter,
    maintenancePerKm:settings.maintenancePerKm,
    otherCostPerKm:settings.otherCostPerKm,
-   targetNetPerHour:settings.targetNetPerHour
+   targetNetPerHour:settings.targetNetPerHour,
+   maxPickupKm:settings.maxPickupKm
   }).catch(()=>{});
  },[mode,automaticExecution,settings]);
  async function activateCopilot(){
