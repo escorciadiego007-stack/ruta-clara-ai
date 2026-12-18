@@ -96,7 +96,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
         parent = target?.parent
         hops++
       }
-      if (target?.isClickable == true) out.add(target)
+      if (target?.isClickable == true && out.none { it == target }) out.add(target)
     }
     for (i in 0 until node.childCount) {
       if (out.size > 1) break
@@ -157,7 +157,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val distanceRegex = Regex("([0-9]+(?:[.,][0-9]+)?)\\s*(?:km|kil[oó]metros?)", RegexOption.IGNORE_CASE)
     val distances = distanceRegex.findAll(text).filter { match ->
       val prefix = text.substring(max(0, match.range.first - 32), match.range.first)
-      !prefix.contains("~") && !Regex("recogida|hasta el conductor|distancia al conductor|a \\$").containsMatchIn(clean(prefix))
+      !prefix.contains("~") && !Regex("recogida|hasta el conductor|distancia al conductor").containsMatchIn(clean(prefix))
     }.toList()
     // Si hay varias distancias visibles no adivinamos cuál corresponde al trayecto.
     if (distances.size != 1) return
