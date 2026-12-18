@@ -19,8 +19,7 @@ function parseCapturedNotice(n:CapturedNotice):ParsedNotice {
  const distance=raw.match(/(\d+(?:[.,]\d+)?)\s*(km|kil[oó]metros?|metros?)\b/i);
  const duration=raw.match(/(\d{1,3})\s*(?:min|minutos?)\b/i);
  const fare=money?Number((money[1]||money[2]).replace(/[. ,]/g,'')):null;
- const distanceValue=distance?Number(distance[1].replace(',','.')):null;
- const km=distanceValue===null?null:distance[2].toLowerCase().startsWith('metro')?distanceValue/1000:distanceValue;
+ const km=distance?Number(distance[1].replace(',','.'))*(distance[2].toLowerCase().startsWith('metro')?0.001:1):null;
  const minutes=duration?Number(duration[1]):null;
  return {fare:Number.isFinite(fare as number)?fare:null,km:Number.isFinite(km as number)?km:null,minutes:Number.isFinite(minutes as number)?minutes:null,platform,raw};
 }
