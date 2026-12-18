@@ -149,7 +149,10 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     if (!prefs.getBoolean("copilot_active", false) || prefs.getBoolean("copilot_paused", false)) return
 
     val fareRegex = Regex("(?:COL\\s*\\$|COP|\\$)\\s*([0-9][0-9., ]{2,})|([0-9][0-9., ]{3,})\\s*(?:COP|pesos)", RegexOption.IGNORE_CASE)
-    val fareMatch = fareRegex.find(text) ?: return
+    val fareMatches = fareRegex.findAll(text).toList()
+    // Si hay varias ofertas en la lista, no mezclamos el precio de una con los km de otra.
+    if (fareMatches.size != 1) return
+    val fareMatch = fareMatches[0]
     val fareRaw = fareMatch.groups[1]?.value ?: fareMatch.groups[2]?.value ?: return
     val fare = fareRaw.replace(Regex("[^0-9]"), "").toLongOrNull() ?: return
     if (fare !in 1000L..2000000L) return
@@ -164,8 +167,8 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val km = distances[0].groupValues[1].replace(",", ".").toFloatOrNull() ?: return
     if (km !in 0.2f..300f) return
 
-    val minMatch = Regex("([0-9]{1,3})\\s*(?:min|minutos?)", RegexOption.IGNORE_CASE).find(text)
-    val minutes = minMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    val minuteMatches = Regex("([0-9]{1,3})\\s*(?:min|minutos?)", RegexOption.IGNORE_CASE).findAll(text).toList()
+    val minutes = if (minuteMatches.size == 1) minuteMatches[0].groupValues[1].toIntOrNull() ?: 0 else 0
 
     val minimumPerKm = prefs.getFloat("auto_minimum_per_km", 2500f).toDouble()
     val fuelPrice = prefs.getFloat("auto_fuel_price", 15000f).toDouble()
