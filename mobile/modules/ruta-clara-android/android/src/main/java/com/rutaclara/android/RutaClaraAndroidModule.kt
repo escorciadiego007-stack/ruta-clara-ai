@@ -156,6 +156,13 @@ class RutaClaraAndroidModule : Module() {
       )
     }
 
+    AsyncFunction("setDriverName") { name: String ->
+      val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
+      context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE).edit()
+        .putString("driver_name", name.trim().take(40)).apply()
+      true
+    }
+
     AsyncFunction("setAutomationConfig") { config: Map<String, Any> ->
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
       val editor = context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE).edit()
