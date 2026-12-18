@@ -166,7 +166,7 @@ export default function Home() {
  }
  async function persistOffer(item: Offer){
   const next=[item,...offers];setOffers(next);await saveOffers(next);
-  Alert.alert('Decisión guardada',item.decision+'\\n'+item.reason+'\\nGanancia neta estimada: '+cop(item.estimatedNet));
+  Alert.alert('Decisión guardada',item.decision+'\\n'+item.reason+'\\nIngreso estimado: '+cop(item.estimatedNet));
  }
  async function analyze(){
   const f=Number(fare),k=Number(km),m=Number(minutes);
@@ -176,7 +176,7 @@ export default function Home() {
   if(mode==='AUTOMÁTICO'){
    await persistOffer({...base,reason:'SIMULACIÓN: '+r.reason+' No se acepta ni rechaza ningún viaje real.'});
   } else {
-   Alert.alert('Recomendación: '+r.decision, r.reason+'\\nNeto estimado: '+cop(r.estimatedNet)+'\\n\\nLa decisión final es tuya.',[
+   Alert.alert('Recomendación: '+r.decision, r.reason+'\\nIngreso estimado: '+cop(r.estimatedNet)+'\\n\\nLa decisión final es tuya.',[
     {text:'Yo acepto',onPress:()=>{void persistOffer({...base,decision:'ACEPTAR',reason:'Decisión confirmada por el conductor. Recomendación: '+r.decision+'.'});}},
     {text:'Yo rechazo',style:'destructive',onPress:()=>{void persistOffer({...base,decision:'RECHAZAR',reason:'Decisión confirmada por el conductor. Recomendación: '+r.decision+'.'});}},
     {text:'Solo revisar',onPress:()=>{void persistOffer({...base,decision:'REVISAR',reason:'Oferta guardada para revisión del conductor. Recomendación: '+r.decision+'.'});}},
