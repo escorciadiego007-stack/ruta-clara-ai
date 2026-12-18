@@ -171,14 +171,14 @@ class RutaClaraAndroidModule : Module() {
     AsyncFunction("setAutomationConfig") { config: Map<String, Any> ->
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
       val editor = context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE).edit()
-      editor.putBoolean("automatic_execution_enabled", config["enabled"] as? Boolean ?: false)
+      editor.putBoolean("automatic_execution_enabled", false)
       editor.putFloat("auto_minimum_per_km", (config["minimumPerKm"] as? Number)?.toFloat() ?: 2500f)
-      editor.putFloat("auto_fuel_price", (config["fuelPrice"] as? Number)?.toFloat() ?: 15000f)
-      editor.putFloat("auto_km_per_liter", (config["kmPerLiter"] as? Number)?.toFloat() ?: 35f)
-      editor.putFloat("auto_maintenance_per_km", (config["maintenancePerKm"] as? Number)?.toFloat() ?: 350f)
-      editor.putFloat("auto_other_costs_per_km", (config["otherCostPerKm"] as? Number)?.toFloat() ?: 100f)
+      editor.putFloat("auto_fuel_price", 0f)
+      editor.putFloat("auto_km_per_liter", 0f)
+      editor.putFloat("auto_maintenance_per_km", 0f)
+      editor.putFloat("auto_other_costs_per_km", 0f)
       editor.putFloat("auto_target_per_hour", (config["targetNetPerHour"] as? Number)?.toFloat() ?: 18000f)
-      editor.putFloat("auto_max_pickup_distance_km", (config["maxPickupDistanceKm"] as? Number)?.toFloat() ?: 5f)
+      editor.putFloat("auto_max_pickup_distance_km", (config["maxPickupDistanceKm"] as? Number)?.toFloat() ?: 50f)
       editor.apply()
       true
     }
