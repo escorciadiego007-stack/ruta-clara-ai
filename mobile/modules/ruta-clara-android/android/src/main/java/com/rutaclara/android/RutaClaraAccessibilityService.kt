@@ -197,6 +197,8 @@ class RutaClaraAccessibilityService : AccessibilityService() {
         prefs.edit().putInt("last_visible_offer_count", cards.size).apply()
       }
       cards.size == 1 -> {
+        prefs.edit().putString("current_offer_candidate", cards.single().second)
+          .putInt("current_offer_candidate_position", cards.single().first).apply()
         evaluateOfferCard(pkg, cards.single().second)
         saveSingleOfferQueue()
         prefs.edit().putInt("last_visible_offer_count", 1).apply()
@@ -210,6 +212,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
         val screenDistanceCount = offerDistanceRegex.findAll(screenText).count()
         when {
           screenFareCount == 1 && screenDistanceCount >= 1 -> {
+            prefs.edit().putString("current_offer_candidate", screenText).putInt("current_offer_candidate_position", -1).apply()
             evaluateOfferCard(pkg, screenText)
             saveSingleOfferQueue()
             prefs.edit().putInt("last_visible_offer_count", 1).apply()
@@ -347,6 +350,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       .putFloat("last_offer_trip_km", 0f).putFloat("last_offer_pickup_km", pickupKm)
       .putInt("last_offer_minutes", 0).putLong("last_offer_per_km", 0L)
       .putLong("last_offer_net", 0L).putLong("last_offer_suggested_amount", 0L)
+      .putString("last_offer_queue_json", "[]").putInt("last_offer_queue_count", 0)
       .putString("last_offer_package", pkg)
       .putLong("last_offer_analyzed_at", System.currentTimeMillis()).apply()
   }
