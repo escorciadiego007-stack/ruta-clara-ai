@@ -295,7 +295,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val costPerKm = fuelPrice / kmPerLiter + maintenance + otherCosts
     val net = fare - costPerKm * totalKm
     val netPerHour = if (minutes > 0) net / (minutes / 60.0) else 0.0
-    val maxPickupKm = prefs.getFloat("auto_max_pickup_distance_km", 5f).toDouble().coerceAtLeast(0.1)
+    val maxPickupKm = prefs.getFloat("auto_max_pickup_distance_km", 5f).toDouble().coerceAtLeast(0.0)
     val decision = when {
       pickupKm != null && pickupKm > maxPickupKm -> "RECHAZAR"
       grossPerKm < minimumPerKm || net <= 0 -> "RECHAZAR"
