@@ -1,0 +1,43 @@
+name: Construir APK de ASISTENTE AI
+
+on:
+  push:
+    branches:
+      - feature/asistente-ai-foundation
+    paths:
+      - "asistente-ai/**"
+      - ".github/workflows/asistente-ai-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Compilar aplicación Android
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el proyecto
+        uses: actions/checkout@v4
+
+      - name: Preparar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Instalar y preparar Gradle 8.9
+        uses: gradle/gradle-build-action@v3
+        with:
+          gradle-version: "8.9"
+
+      - name: Compilar APK de depuración
+        run: gradle -p asistente-ai :app:assembleDebug
+
+      - name: Publicar APK como artefacto de prueba
+        uses: actions/upload-artifact@v4
+        with:
+          name: asistente-ai-apk-debug
+          path: asistente-ai/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

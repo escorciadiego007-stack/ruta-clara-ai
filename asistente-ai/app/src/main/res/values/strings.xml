@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ASISTENTE AI</string>
+    <string name="accessibility_description">Permite a ASISTENTE AI observar la información visible de las aplicaciones de conductor que el usuario autorice, para preparar el análisis. No ejecuta acciones de viaje en esta versión.</string>
+</resources>
