@@ -220,12 +220,15 @@ class RutaClaraOverlayService : Service() {
     val automaticDecision=if(autoSignature==signature) prefs.getString("last_auto_decision","") ?: "" else ""
     val rate=String.format(Locale("es","CO"),"%.0f",perKm.toDouble())
     val distance=String.format(Locale("es","CO"),"%.1f",km)
+    val pickupKm=prefs.getFloat("last_offer_pickup_km",-1f).toDouble()
     val message=when {
+      decision=="RECHAZAR" && pickupKm>prefs.getFloat("auto_max_pickup_km",3f).toDouble() -> "Esta carrera está mala. La recogida está demasiado lejos. La recomiendo rechazar."
+      prefs.getBoolean("automatic_execution_enabled",false) && decision=="ACEPTAR" && pickupKm<0 -> "La carrera parece rentable, pero no pude confirmar la distancia a la recogida. No la acepté automáticamente."
       automaticDecision=="ACCEPT" -> "La oferta cumple tus criterios. Envié la acción de aceptar; verifica que la plataforma confirme el viaje."
       automaticDecision=="REJECT" -> "La oferta no cumple tus criterios. Envié la acción de rechazar; verifica que la plataforma confirme el rechazo."
-      decision=="ACEPTAR" -> "Detecté una carrera de "+fare+" pesos por "+distance+" kilómetros, unos "+rate+" pesos por kilómetro. Te recomiendo aceptarla."
+      decision=="ACEPTAR" -> "Esta carrera está buena. La recomiendo aceptar. Son "+fare+" pesos por "+distance+" kilómetros."
       decision=="RECHAZAR" && prefs.getString("last_offer_package","")=="sinet.startup.inDriver" -> "Esta oferta está por debajo de tus límites. El precio que te recomiendo proponer es "+prefs.getLong("last_offer_suggested_amount",0L)+" pesos."
-      decision=="RECHAZAR" -> "Esta carrera no conviene. El ingreso es de "+rate+" pesos por kilómetro. Te recomiendo rechazarla."
+      decision=="RECHAZAR" -> "Esta carrera está mala. No cumple tus reglas. La recomiendo rechazar."
       else -> "Detecté una carrera de "+fare+" pesos y "+distance+" kilómetros. Necesito revisar más datos antes de recomendarte."
     }
     speak(message); prefs.edit().putString("last_spoken_offer_signature",signature).apply()
