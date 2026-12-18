@@ -295,14 +295,12 @@ class RutaClaraAccessibilityService : AccessibilityService() {
   }
 
   /** Evalúa cada tarjeta aislada, ordenada por su posición vertical, y deduplica por firma estable. */
-  private fun uniquePosition(cards: List<Pair<Int, String>>, text: String): Int = cards.firstOrNull { it.second == text }?.first ?: -1
-
   private fun evaluateOfferQueue(pkg: String, cards: List<Pair<Int, String>>) {
     val unique = cards.sortedBy { it.first }.distinctBy { "${it.first}|${clean(it.second)}" }
     val queue = JSONArray()
     val seen = mutableSetOf<String>()
-    for ((_, cardText) in unique) {
-      prefs.edit().putString("current_offer_candidate", cardText).putInt("current_offer_candidate_position", uniquePosition(cards, cardText)).apply()
+    for ((position, cardText) in unique) {
+      prefs.edit().putString("current_offer_candidate", cardText).putInt("current_offer_candidate_position", position).apply()
       evaluateOfferCard(pkg, cardText)
       val item = captureCurrentOffer()
       val signature = item.optString("last_offer_signature")
