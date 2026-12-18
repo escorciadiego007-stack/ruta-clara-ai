@@ -20,12 +20,11 @@
         android:fillColor="#073F43"
         android:pathData="M44,61 Q48,57 52,61 Q51,67 48,67 Q45,67 44,61 Z" />
     <path
-        android:fillColor="#073F43"
+        android:fillColor="#00000000"
         android:pathData="M48,67 Q43,73 38,69 M48,67 Q53,73 58,69"
         android:strokeColor="#073F43"
         android:strokeWidth="2"
-        android:strokeLineCap="round"
-        android:fillType="evenOdd" />
+        android:strokeLineCap="round" />
     <path
         android:fillColor="#FFC857"
         android:pathData="M48,12 L51,19 L59,20 L53,25 L55,33 L48,29 L41,33 L43,25 L37,20 L45,19 Z" />
