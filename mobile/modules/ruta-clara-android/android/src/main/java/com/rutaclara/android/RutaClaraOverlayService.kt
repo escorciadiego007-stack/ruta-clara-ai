@@ -123,11 +123,14 @@ class RutaClaraOverlayService : Service() {
     val decisionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
     decisionRow.addView(button("ACEPTAR", { executeDecision("ACCEPT") }, Color.rgb(18,130,86)), LinearLayout.LayoutParams(0,-2,1f))
     decisionRow.addView(button("RECHAZAR", { executeDecision("REJECT") }, Color.rgb(151,57,67)), LinearLayout.LayoutParams(0,-2,1f).apply { leftMargin = dp(8) })
+    val offerRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+    offerRow.addView(button("PROPONER PRECIO", { proposePrice() }, Color.rgb(27,112,145)), LinearLayout.LayoutParams(-1,-2))
     val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
     controls.addView(button("PAUSAR", { pause() }, Color.rgb(65,78,91)), LinearLayout.LayoutParams(0,-2,1f))
     controls.addView(button("REANUDAR", { resume() }, Color.rgb(35,100,100)), LinearLayout.LayoutParams(0,-2,1f).apply { leftMargin = dp(7) })
     card.addView(titleRow); card.addView(statusView); card.addView(recommendationView); card.addView(detailView)
     card.addView(decisionRow, LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(7) })
+    card.addView(offerRow, LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(7) })
     card.addView(controls, LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(8) })
     card.addView(button("DESACTIVAR ASISTENTE", { deactivate() }, Color.rgb(82,48,60)),
       LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(8) })
@@ -196,6 +199,7 @@ class RutaClaraOverlayService : Service() {
     val fare=prefs.getLong("last_offer_fare",0L); val km=prefs.getFloat("last_offer_km",0f).toDouble()
     val minutes=prefs.getInt("last_offer_minutes",0); val perKm=prefs.getLong("last_offer_per_km",0L)
     val net=prefs.getLong("last_offer_net",0L)
+    val suggested=prefs.getLong("last_offer_suggested_amount",0L)
     detailView?.text=if(fare>0 && km>0) {
       "Pago: COP "+fare+"  •  "+String.format(Locale("es","CO"),"%.1f",km)+" km"+
         (if(minutes>0) "  •  "+minutes+" min" else "")+
@@ -217,13 +221,25 @@ class RutaClaraOverlayService : Service() {
       automaticDecision=="ACCEPT" -> "La oferta cumple tus criterios. Envié la acción de aceptar; verifica que la plataforma confirme el viaje."
       automaticDecision=="REJECT" -> "La oferta no cumple tus criterios. Envié la acción de rechazar; verifica que la plataforma confirme el rechazo."
       decision=="ACEPTAR" -> "Detecté una carrera de "+fare+" pesos por "+distance+" kilómetros, unos "+rate+" pesos por kilómetro. Te recomiendo aceptarla."
-      decision=="RECHAZAR" -> "Esta carrera no conviene. El ingreso es de "+rate+" pesos por kilómetro. Te recomiendo rechazarla."
+      decision=="RECHAZAR" && prefs.getString("last_offer_package","")=="sinet.startup.inDriver" -> "Esta oferta está por debajo de tus límites. El precio que te recomiendo proponer es "+prefs.getLong("last_offer_suggested_amount",0L)+" pesos."\n      decision=="RECHAZAR" -> "Esta carrera no conviene. El ingreso es de "+rate+" pesos por kilómetro. Te recomiendo rechazarla."
       else -> "Detecté una carrera de "+fare+" pesos y "+distance+" kilómetros. Necesito revisar más datos antes de recomendarte."
     }
     speak(message); prefs.edit().putString("last_spoken_offer_signature",signature).apply()
   }
 
   private fun speak(message:String) { if(speechReady) textToSpeech?.speak(message,TextToSpeech.QUEUE_FLUSH,null,"ruta_clara_voice") }
+
+  private fun proposePrice() {
+    if(prefs.getString("last_offer_package","")!="sinet.startup.inDriver") {
+      Toast.makeText(this,"La propuesta de precio está disponible para inDrive.",Toast.LENGTH_LONG).show(); return
+    }
+    val amount=prefs.getLong("last_offer_suggested_amount",0L)
+    if(amount<1000L) { Toast.makeText(this,"Todavía no tengo un precio recomendado.",Toast.LENGTH_LONG).show(); return }
+    val filled=RutaClaraAccessibilityService.executeVisibleAction("SET_OFFER_AMOUNT",amount.toString())
+    val sent=if(filled) RutaClaraAccessibilityService.executeVisibleAction("MAKE_OFFER",null) else false
+    Toast.makeText(this,if(sent) "Propuesta de COP $amount enviada. Comprueba la respuesta de inDrive."
+      else "No encontré un campo de precio y un botón de oferta únicos. No envié nada.",Toast.LENGTH_LONG).show()
+  }
 
   private fun executeDecision(action:String) {
     if(prefs.getBoolean("copilot_paused",false)) { Toast.makeText(this,"Primero reanuda RUTA CLARA AI",Toast.LENGTH_SHORT).show(); return }
