@@ -121,6 +121,18 @@ export default function Home() {
    targetNetPerHour:settings.targetNetPerHour
   });
  }
+ useEffect(()=>{
+  if(!RutaClaraAndroid)return;
+  void RutaClaraAndroid.setAutomationConfig({
+   enabled:automaticExecution&&mode==='AUTOMÁTICO',
+   minimumPerKm:settings.minimumPerKm,
+   fuelPrice:settings.fuelPrice,
+   kmPerLiter:settings.kmPerLiter,
+   maintenancePerKm:settings.maintenancePerKm,
+   otherCostPerKm:settings.otherCostPerKm,
+   targetNetPerHour:settings.targetNetPerHour
+  }).catch(()=>{});
+ },[mode,automaticExecution,settings]);
  async function activateCopilot(){
   if(!RutaClaraAndroid)return;
   try{await saveAutomationConfig(automaticExecution);await RutaClaraAndroid.activateCopilot();await refreshAndroid();Alert.alert('RUTA CLARA AI activada','El flotante permanecerá disponible al salir de esta aplicación y leerá ofertas en las aplicaciones de conducción autorizadas.');}
