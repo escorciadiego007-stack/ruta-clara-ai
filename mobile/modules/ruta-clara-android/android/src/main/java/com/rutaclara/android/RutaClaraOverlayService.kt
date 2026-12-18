@@ -200,9 +200,9 @@ class RutaClaraOverlayService : Service() {
       Toast.makeText(this, "Primero reanuda RUTA CLARA AI", Toast.LENGTH_SHORT).show()
       return
     }
-    val recommendation = prefs.getString("last_offer_recommendation", "") ?: ""
-    if (recommendation.isBlank() || recommendation == "REVISAR") {
-      Toast.makeText(this, "Todavía no hay una recomendación segura para esta oferta", Toast.LENGTH_LONG).show()
+    val signature = prefs.getString("last_offer_signature", "") ?: ""
+    if (signature.isBlank()) {
+      Toast.makeText(this, "Todavía no he identificado una oferta para decidir", Toast.LENGTH_LONG).show()
       return
     }
     val completed = RutaClaraAccessibilityService.executeVisibleAction(action, null)
