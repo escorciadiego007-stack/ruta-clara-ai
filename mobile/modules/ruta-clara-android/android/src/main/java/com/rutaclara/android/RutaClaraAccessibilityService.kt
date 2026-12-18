@@ -198,7 +198,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       val suffix = clean(text.substring(match.range.last + 1, minOf(text.length, match.range.last + 65)))
       val numericDistance = match.groupValues[1].replace(",", ".").toDoubleOrNull() ?: -1.0
       val unit = match.groupValues[2].lowercase(Locale.ROOT)
-      prefix.contains("~") || (unit.startsWith("metro") && (numericDistance == 0.0 || hasKilometerDistance)) ||
+      prefix.trimEnd().endsWith("~") || (unit.startsWith("metro") && (numericDistance == 0.0 || hasKilometerDistance)) ||
         Regex("recogida|hasta el conductor|distancia al conductor|para recogerte|por ti|distancia de recogida").containsMatchIn(prefix) ||
         Regex("recogida|hasta el conductor|distancia al conductor").containsMatchIn(suffix)
     }
