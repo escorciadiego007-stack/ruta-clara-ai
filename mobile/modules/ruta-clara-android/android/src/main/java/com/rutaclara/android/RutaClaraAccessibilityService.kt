@@ -46,7 +46,8 @@ class RutaClaraAccessibilityService : AccessibilityService() {
   private fun activeRoot(): AccessibilityNodeInfo? {
     if (!prefs.getBoolean("copilot_active", false) || prefs.getBoolean("copilot_paused", false)) return null
     val root = rootInActiveWindow ?: return null
-    if (root.packageName?.toString() !in supportedPackages) return null
+    val pkg = root.packageName?.toString() ?: return null
+    if (pkg !in supportedPackages) return null
     return root
   }
 
