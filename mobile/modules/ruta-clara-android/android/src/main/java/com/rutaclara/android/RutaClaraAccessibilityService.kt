@@ -12,6 +12,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import java.text.Normalizer
 import java.util.Locale
+import java.security.MessageDigest
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -41,6 +42,9 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
     }
   }
+
+  private fun fingerprint(value: String): String = MessageDigest.getInstance("SHA-256")
+    .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
   private fun clean(value: String): String = Normalizer.normalize(
     value.lowercase(Locale("es", "CO")).trim(), Normalizer.Form.NFD
@@ -291,12 +295,14 @@ class RutaClaraAccessibilityService : AccessibilityService() {
   }
 
   /** Evalúa cada tarjeta aislada, ordenada por su posición vertical, y deduplica por firma estable. */
+  private fun uniquePosition(cards: List<Pair<Int, String>>, text: String): Int = cards.firstOrNull { it.second == text }?.first ?: -1
+
   private fun evaluateOfferQueue(pkg: String, cards: List<Pair<Int, String>>) {
-    val unique = cards.sortedBy { it.first }.distinctBy { clean(it.second) }
+    val unique = cards.sortedBy { it.first }.distinctBy { "${it.first}|${clean(it.second)}" }
     val queue = JSONArray()
     val seen = mutableSetOf<String>()
     for ((_, cardText) in unique) {
-      prefs.edit().putString("current_offer_candidate", cardText).apply()
+      prefs.edit().putString("current_offer_candidate", cardText).putInt("current_offer_candidate_position", uniquePosition(cards, cardText)).apply()
       evaluateOfferCard(pkg, cardText)
       val item = captureCurrentOffer()
       val signature = item.optString("last_offer_signature")
@@ -333,8 +339,10 @@ class RutaClaraAccessibilityService : AccessibilityService() {
 
   private fun storeWaitingOffer(pkg: String, fare: Long, pickupKm: Float, reason: String) {
     // Firma estable: los eventos repetidos de la misma pantalla no deben repetir el aviso de voz.
-    val candidateHash = (prefs.getString("current_offer_candidate", "") ?: "").let { if (it.isBlank()) 0 else clean(it).hashCode() }
-    val signature = "$pkg|WAIT|$fare|$pickupKm|$candidateHash|${reason.hashCode()}"
+    val candidate = prefs.getString("current_offer_candidate", "") ?: ""
+    val candidateHash = if (candidate.isBlank()) "" else fingerprint(clean(candidate))
+    val candidatePosition = prefs.getInt("current_offer_candidate_position", -1)
+    val signature = "$pkg|WAIT|$fare|$pickupKm|$candidatePosition|$candidateHash|${reason.hashCode()}"
     prefs.edit().putString("last_offer_signature", signature)
       .putString("last_offer_recommendation", "REVISAR").putString("last_offer_reason", reason)
       .putLong("last_offer_fare", fare).putFloat("last_offer_km", 0f)
@@ -426,7 +434,8 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       "RECHAZAR" -> if (pickupKm != null && pickupKm > maxPickupKm) "La recogida está a %.1f km y supera tu máximo de %.1f km.".format(Locale("es", "CO"), pickupKm, maxPickupKm) else "La tarifa o la ganancia neta estimada están por debajo de tus límites."
       else -> "Faltan datos o la oferta no supera con claridad tus límites."
     }
-    val signature = "$pkg|$fare|$tripKm|$minutes|${pickupKm ?: "?"}|${clean(text).hashCode()}|$decision|${reason.hashCode()}"
+    val candidatePosition = prefs.getInt("current_offer_candidate_position", -1)
+    val signature = "$pkg|$fare|$tripKm|$minutes|${pickupKm ?: "?"}|$candidatePosition|${fingerprint(clean(text))}|$decision|${reason.hashCode()}"
     val suggestedAmount = ceil(max(minimumPerKm, costPerKm + if (minutes > 0) targetPerHour * (minutes / 60.0) / totalKm else minimumPerKm) * totalKm / 1000.0).toLong() * 1000L
     prefs.edit().putString("last_offer_signature", signature)
       .putString("last_offer_recommendation", decision).putString("last_offer_reason", reason)
