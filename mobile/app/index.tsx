@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as Speech from 'expo-speech';
-import { Alert, AppState, PermissionsAndroid, Platform, ScrollView, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, AppState, PermissionsAndroid, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { requireNativeModule } from 'expo-modules-core';
 import { Card, Label, Btn, Field, C } from '../src/components/UI';
 import { DriverSettings, Offer, DEFAULT_SETTINGS } from '../src/lib/types';
@@ -15,11 +15,12 @@ type ParsedNotice = { fare:number|null; km:number|null; minutes:number|null; pla
 function parseCapturedNotice(n:CapturedNotice):ParsedNotice {
  const raw=(n.title+' '+n.text).replace(/\u00a0/g,' ');
  const platform=n.packageName.includes('uber')?'Uber':n.packageName.includes('didi')?'DiDi':n.packageName.includes('inDriver')?'inDrive':'Plataforma';
- const money=raw.match(/(?:\$\s*|COP\s*)(\d{1,3}(?:[. ,]\d{3})+|\d{4,})|((?:\d{1,3}(?:[. ,]\d{3})+|\d{4,}))\s*(?:COP|pesos)/i);
- const distance=raw.match(/(\d+(?:[.,]\d+)?)\s*(?:km|kil[oó]metros?)\b/i);
+ const money=raw.match(/(?:(?:COL\\s*\\$|\\$|COP)\\s*)(\\d{1,3}(?:[. ,]\\d{3})+|\\d{4,})|((?:\\d{1,3}(?:[. ,]\\d{3})+|\\d{4,}))\\s*(?:COP|pesos)/i);
+ const distance=raw.match(/(\\d+(?:[.,]\\d+)?)\\s*(km|kil[oó]metros?|metros?)\\b/i);
  const duration=raw.match(/(\d{1,3})\s*(?:min|minutos?)\b/i);
  const fare=money?Number((money[1]||money[2]).replace(/[. ,]/g,'')):null;
- const km=distance?Number(distance[1].replace(',','.')):null;
+ const distanceValue=distance?Number(distance[1].replace(',','.')):null;
+ const km=distanceValue===null?null:distance[2].toLowerCase().startsWith('metro')?distanceValue/1000:distanceValue;
  const minutes=duration?Number(duration[1]):null;
  return {fare:Number.isFinite(fare as number)?fare:null,km:Number.isFinite(km as number)?km:null,minutes:Number.isFinite(minutes as number)?minutes:null,platform,raw};
 }
@@ -31,7 +32,7 @@ export default function Home() {
  const [androidPermissions,setAndroidPermissions]=useState<AndroidPermissions>({notifications:false,notificationListener:false,overlay:false,accessibility:false,location:false});
  const [capturedNotices,setCapturedNotices]=useState<CapturedNotice[]>([]);
  const [androidLoading,setAndroidLoading]=useState(false);
- const [copilotActive,setCopilotActive]=useState(false),[copilotPaused,setCopilotPaused]=useState(false),[automaticExecution,setAutomaticExecution]=useState(false);
+ const [copilotActive,setCopilotActive]=useState(false),[copilotPaused,setCopilotPaused]=useState(false);
  const [screenPreview,setScreenPreview]=useState('');
  const [settings,setSettings]=useState<DriverSettings>(DEFAULT_SETTINGS),[settingsLoaded,setSettingsLoaded]=useState(false),[offers,setOffers]=useState<Offer[]>([]);
  const [fare,setFare]=useState('18000'),[km,setKm]=useState('6.5'),[minutes,setMinutes]=useState('22'),[platform,setPlatform]=useState('inDrive');
@@ -119,7 +120,7 @@ export default function Home() {
  },[settingsLoaded,settings]);
  async function activateCopilot(){
   if(!RutaClaraAndroid)return;
-  try{await saveAutomationConfig(automaticExecution);await RutaClaraAndroid.activateCopilot();await refreshAndroid();Alert.alert('RUTA CLARA AI activada','El flotante permanecerá disponible al salir de esta aplicación y leerá ofertas en las aplicaciones de conducción autorizadas.');}
+  try{await saveAutomationConfig(false);await RutaClaraAndroid.activateCopilot();await refreshAndroid();Alert.alert('RUTA CLARA AI activada','El flotante permanecerá disponible al salir de esta aplicación y leerá ofertas en las aplicaciones de conducción autorizadas.');}
   catch(e){Alert.alert('No se pudo activar',String(e));await refreshAndroid();}
  }
  async function pauseCopilot(){
