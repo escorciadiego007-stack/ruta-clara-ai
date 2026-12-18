@@ -12,7 +12,7 @@ class RutaClaraNotificationListener : NotificationListenerService() {
     val pkg = sbn.packageName ?: return
     val prefs = getSharedPreferences("ruta_clara_notifications", MODE_PRIVATE)
     if (!prefs.getBoolean("copilot_active", false) || prefs.getBoolean("copilot_paused", false)) return
-    val supported = listOf("com.ubercab.driver", "com.didiglobal.driver", "sinet.startup.inDriver")
+    val supported = listOf("sinet.startup.inDriver")
     if (!supported.any { pkg.equals(it, true) || pkg.startsWith(it, true) }) return
     val extras = sbn.notification.extras
     val title = extras.getCharSequence("android.title")?.toString()?.take(180) ?: ""
