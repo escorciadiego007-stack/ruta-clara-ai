@@ -57,6 +57,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
   /** Acciones estrictas: solo controles visibles, únicos y con etiqueta reconocida. */
   private fun performVisibleAction(action: String, value: String?): Boolean {
     val root = activeRoot() ?: return false
+    if (prefs.getInt("last_offer_queue_count", 0) > 1) return false
     val analyzedAt = prefs.getLong("last_offer_analyzed_at", 0L)
     if (analyzedAt <= 0L || System.currentTimeMillis() - analyzedAt > 30000L) return false
     val pkg = root.packageName?.toString() ?: return false
