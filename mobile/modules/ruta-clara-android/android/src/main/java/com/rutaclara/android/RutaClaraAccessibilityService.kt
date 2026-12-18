@@ -213,9 +213,13 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val maintenance = prefs.getFloat("auto_maintenance_per_km", 350f).toDouble()
     val otherCosts = prefs.getFloat("auto_other_costs_per_km", 100f).toDouble()
     val targetPerHour = prefs.getFloat("auto_target_per_hour", 18000f).toDouble()
-    val grossPerKm = fare / km
+    // En inDrive la rentabilidad se calcula sobre TODOS los kilómetros:
+    // desplazamiento hasta recoger + recorrido con el pasajero.
+    // Si no se identifica la recogida, no se emite una recomendación de aceptar.
+    val totalKm = km.toDouble() + (pickupKm ?: 0.0)
+    val grossPerKm = fare / totalKm
     val costPerKm = fuelPrice / kmPerLiter + maintenance + otherCosts
-    val net = fare - costPerKm * km
+    val net = fare - costPerKm * totalKm
     val netPerHour = if (minutes > 0) net / (minutes / 60.0) else 0.0
     val decision = when {
       pickupKm != null && pickupKm > maxPickupKm -> "RECHAZAR"
@@ -226,15 +230,16 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       else -> "REVISAR"
     }
     val reason = when (decision) {
-      "ACEPTAR" -> "La tarifa por kilómetro y la ganancia estimada superan tus límites."
+      "ACEPTAR" -> "La tarifa por kilómetro total y la ganancia estimada superan tus límites."
       "RECHAZAR" -> if (pickupKm != null && pickupKm > maxPickupKm) "La recogida está a %.1f km y supera tu máximo de %.1f km.".format(Locale("es", "CO"), pickupKm, maxPickupKm) else "La tarifa o la ganancia neta estimada están por debajo de tus límites."
       else -> if (pickupDistanceUnknown) "No pude identificar con seguridad la distancia hasta la recogida; revisa esta oferta." else "Faltan datos o la oferta no supera con claridad tus límites."
     }
     val signature = "$pkg|$fare|$km|$minutes|${pickupKm ?: "?"}"
-    val suggestedAmount = ceil(max(minimumPerKm, costPerKm + if (minutes > 0) targetPerHour * (minutes / 60.0) / km else minimumPerKm) * km / 1000.0).toLong() * 1000L
+    val suggestedAmount = ceil(max(minimumPerKm, costPerKm + if (minutes > 0) targetPerHour * (minutes / 60.0) / totalKm else minimumPerKm) * totalKm / 1000.0).toLong() * 1000L
 
     prefs.edit().putString("last_offer_signature", signature).putString("last_offer_recommendation", decision)
-      .putString("last_offer_reason", reason).putLong("last_offer_fare", fare).putFloat("last_offer_km", km)
+      .putString("last_offer_reason", reason).putLong("last_offer_fare", fare).putFloat("last_offer_km", totalKm.toFloat())
+      .putFloat("last_offer_trip_km", km).putFloat("last_offer_pickup_km", pickupKm?.toFloat() ?: -1f)
       .putInt("last_offer_minutes", minutes).putLong("last_offer_per_km", grossPerKm.toLong())
       .putLong("last_offer_net", net.toLong()).putLong("last_offer_suggested_amount", suggestedAmount)
       .putString("last_offer_package", pkg).putLong("last_offer_analyzed_at", System.currentTimeMillis()).apply()
