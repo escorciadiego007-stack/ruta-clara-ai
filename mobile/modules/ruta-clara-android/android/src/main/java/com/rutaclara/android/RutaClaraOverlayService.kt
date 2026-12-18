@@ -230,7 +230,9 @@ class RutaClaraOverlayService : Service() {
         val itemKm = item.optDouble("last_offer_km", 0.0)
         val itemDecision = item.optString("last_offer_recommendation", "REVISAR")
         summary.append("\n").append(i + 1).append(". COP ").append(itemFare)
-          .append(" · ").append(String.format(Locale("es", "CO"), "%.1f", itemKm)).append(" km · ").append(itemDecision)
+        if (itemKm > 0.0) summary.append(" · ").append(String.format(Locale("es", "CO"), "%.1f", itemKm)).append(" km")
+        else summary.append(" · distancia por confirmar")
+        summary.append(" · ").append(itemDecision)
       }
       if (queue.length() > 8) summary.append("\n… y ").append(queue.length() - 8).append(" más")
       detailView?.text = (detailView?.text?.toString() ?: "") + summary.toString()
