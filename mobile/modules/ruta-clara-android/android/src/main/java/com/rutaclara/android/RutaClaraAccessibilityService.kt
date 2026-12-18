@@ -333,8 +333,6 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       .putInt("last_offer_queue_count", 0)
       .putString("last_offer_package", pkg)
       .putLong("last_offer_analyzed_at", 0L)
-      .putString("last_offer_queue_json", "[]")
-      .putInt("last_offer_queue_count", 0)
       .apply()
   }
 
