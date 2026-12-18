@@ -45,7 +45,8 @@ export default function Home() {
   try{
    const [p,n,s]=await Promise.all([RutaClaraAndroid.getPermissionStatus(),RutaClaraAndroid.getCapturedNotifications(),RutaClaraAndroid.getCopilotStatus()]);
    setAndroidPermissions(p);setCapturedNotices(n);
-   setCopilotActive(!!s.active);setCopilotPaused(!!s.paused);setScreenPreview(s.lastScreenText||'');\n   try{setDriverName(await RutaClaraAndroid.getDriverName()||'');}catch(_){}
+   setCopilotActive(!!s.active);setCopilotPaused(!!s.paused);setScreenPreview(s.lastScreenText||'');
+   try{setDriverName(await RutaClaraAndroid.getDriverName()||'');}catch(_){}
   }catch(e){Alert.alert('Conexión Android','No fue posible consultar los permisos en este dispositivo.');}
  }
  async function requestLocation(){
