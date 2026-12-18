@@ -179,7 +179,8 @@ class RutaClaraAccessibilityService : AccessibilityService() {
 
     // Cada cambio de pantalla invalida el análisis anterior antes de leer la oferta actual.
     // Así un botón de una pantalla nueva nunca reutiliza una recomendación vieja.
-    prefs.edit().putLong("last_offer_analyzed_at", 0L).apply()
+    prefs.edit().putLong("last_offer_analyzed_at", 0L)
+      .putString("last_offer_queue_json", "[]").putInt("last_offer_queue_count", 0).apply()
 
     val text = StringBuilder()
     collectVisibleText(root, text, 0)
