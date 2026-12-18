@@ -70,3 +70,5 @@ jobs:
 # Build check after queue cleanup.
 
 # Validar la versión final con el único icono DE.
+
+# Revalidar ofertas incompletas en la cola.
