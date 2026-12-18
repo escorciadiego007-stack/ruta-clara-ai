@@ -74,3 +74,5 @@ jobs:
 # Revalidar ofertas incompletas en la cola.
 
 # Validar limpieza de cola al cambiar de pantalla.
+
+# Comprobar deduplicación por posición tras el último ajuste.
