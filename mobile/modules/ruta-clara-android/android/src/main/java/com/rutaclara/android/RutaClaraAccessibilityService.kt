@@ -168,62 +168,105 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     prefs.edit().putString("lastScreenPackage", pkg).putString("lastScreenText", captured)
       .putLong("lastScreenAt", System.currentTimeMillis()).apply()
     sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
-    evaluateOfferAndAct(pkg, captured)
+    val cards = mutableListOf<String>()
+    collectOfferCardTexts(root, cards, 0)
+    if (cards.isEmpty()) {
+      storeWaitingOffer(pkg, 0L, -1f, "No pude separar con seguridad una oferta de la lista. ESPERAR / CONFIRMAR.")
+    } else {
+      evaluateOfferCard(pkg, cards.first())
+      prefs.edit().putInt("last_visible_offer_count", cards.size).apply()
+    }
+    sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
   }
 
-  /**
-   * El precio se extrae solo junto a un símbolo/etiqueta de moneda.
-   * Las distancias de recogida marcadas con "~" se excluyen: no son los km del viaje.
-   */
-  private fun evaluateOfferAndAct(pkg: String, text: String) {
-    if (!prefs.getBoolean("copilot_active", false) || prefs.getBoolean("copilot_paused", false)) return
+  private val offerFareRegex = Regex("(?:COL\\s*\\$|COP|\\$)\\s*([0-9][0-9., ]{2,})|([0-9][0-9., ]{3,})\\s*(?:COP|pesos)", RegexOption.IGNORE_CASE)
+  private val offerDistanceRegex = Regex("([0-9]+(?:[.,][0-9]+)?)\\s*(km|kil[oó]metros?|m|metros?)\\b", RegexOption.IGNORE_CASE)
 
-    val fareRegex = Regex("(?:COL\\s*\\$|COP|\\$)\\s*([0-9][0-9., ]{2,})|([0-9][0-9., ]{3,})\\s*(?:COP|pesos)", RegexOption.IGNORE_CASE)
-    val fareMatches = fareRegex.findAll(text).toList()
-    // Si hay varias ofertas en la lista, no mezclamos el precio de una con los km de otra.
-    if (fareMatches.size != 1) return
-    val fareMatch = fareMatches[0]
-    val fareRaw = fareMatch.groups[1]?.value ?: fareMatch.groups[2]?.value ?: return
-    val fare = fareRaw.replace(Regex("[^0-9]"), "").toLongOrNull() ?: return
-    if (fare !in 1000L..2000000L) return
-
-    val distanceRegex = Regex("([0-9]+(?:[.,][0-9]+)?)\\s*(?:km|kil[oó]metros?)", RegexOption.IGNORE_CASE)
-    val allDistances = distanceRegex.findAll(text).toList()
-    val pickupDistances = allDistances.filter { match ->
-      val prefix = clean(text.substring(max(0, match.range.first - 48), match.range.first))
-      val suffix = clean(text.substring(match.range.last + 1, minOf(text.length, match.range.last + 49)))
-      prefix.contains("~") || Regex("recogida|hasta el conductor|distancia al conductor|para recogerte|por ti").containsMatchIn(prefix) ||
-        Regex("recogida|hasta el conductor|distancia al conductor").containsMatchIn(suffix)
+  private fun collectOfferCardTexts(node: AccessibilityNodeInfo?, out: MutableList<String>, depth: Int) {
+    if (node == null || depth > 22 || out.size >= 30 || !node.isVisibleToUser) return
+    val subtree = StringBuilder()
+    collectVisibleText(node, subtree, 0)
+    val candidate = subtree.toString().trim()
+    if (offerFareRegex.findAll(candidate).count() == 1 && offerDistanceRegex.containsMatchIn(candidate)) {
+      out.add(candidate)
+      return
     }
-    val distances = allDistances.filterNot { it in pickupDistances }
-    // En inDrive separamos la recogida del recorrido. Si no se puede identificar, no se ejecuta una decisión automática.
-    if (distances.size != 1) return
-    val km = distances[0].groupValues[1].replace(",", ".").toFloatOrNull() ?: return
-    if (km !in 0.2f..300f) return
-    val maxPickupKm = prefs.getFloat("auto_max_pickup_distance_km", 5f).toDouble().coerceAtLeast(0.1)
-    val pickupKm = if (pkg == "sinet.startup.inDriver" && pickupDistances.size == 1) pickupDistances[0].groupValues[1].replace(",", ".").toFloatOrNull()?.toDouble() else null
-    val pickupDistanceUnknown = pkg == "sinet.startup.inDriver" && pickupKm == null
+    for (i in 0 until node.childCount) {
+      try { collectOfferCardTexts(node.getChild(i), out, depth + 1) } catch (_: Exception) { }
+    }
+  }
 
-    val minuteMatches = Regex("([0-9]{1,3})\\s*(?:min|minutos?)", RegexOption.IGNORE_CASE).findAll(text).toList()
+  private fun storeWaitingOffer(pkg: String, fare: Long, pickupKm: Float, reason: String) {
+    val signature = "$pkg|WAIT|$fare|$pickupKm|" + (System.currentTimeMillis() / 1500L)
+    prefs.edit().putString("last_offer_signature", signature)
+      .putString("last_offer_recommendation", "REVISAR").putString("last_offer_reason", reason)
+      .putLong("last_offer_fare", fare).putFloat("last_offer_km", 0f)
+      .putFloat("last_offer_trip_km", 0f).putFloat("last_offer_pickup_km", pickupKm)
+      .putInt("last_offer_minutes", 0).putLong("last_offer_per_km", 0L)
+      .putLong("last_offer_net", 0L).putLong("last_offer_suggested_amount", 0L)
+      .putString("last_offer_package", pkg)
+      .putLong("last_offer_analyzed_at", System.currentTimeMillis()).apply()
+  }
+
+  private fun evaluateOfferCard(pkg: String, cardText: String) {
+    if (!prefs.getBoolean("copilot_active", false) || prefs.getBoolean("copilot_paused", false)) return
+    val fares = offerFareRegex.findAll(cardText).toList()
+    if (fares.size != 1) {
+      storeWaitingOffer(pkg, 0L, -1f, "El precio es ambiguo. ESPERAR / CONFIRMAR.")
+      return
+    }
+    val raw = fares[0].groups[1]?.value ?: fares[0].groups[2]?.value ?: return
+    val fare = raw.replace(Regex("[^0-9]"), "").toLongOrNull()
+    if (fare == null || fare !in 1000L..2000000L) {
+      storeWaitingOffer(pkg, 0L, -1f, "No pude reconocer el precio. ESPERAR / CONFIRMAR.")
+      return
+    }
+    val pickups = mutableListOf<Double>()
+    val trips = mutableListOf<Double>()
+    for (match in offerDistanceRegex.findAll(cardText)) {
+      val prefix = clean(cardText.substring(max(0, match.range.first - 28), match.range.first))
+      val value = match.groupValues[1].replace(",", ".").toDoubleOrNull() ?: continue
+      val unit = clean(match.groupValues[2])
+      val km = if (unit == "m" || unit.startsWith("metro")) value / 1000.0 else value
+      if (prefix.contains("~") || Regex("recogida|hasta el conductor|distancia al conductor|para recogerte|por ti").containsMatchIn(prefix)) pickups.add(km)
+      else trips.add(km)
+    }
+    val pickupKm = if (pkg == "sinet.startup.inDriver" && pickups.size == 1) pickups[0] else null
+    if (pkg == "sinet.startup.inDriver" && pickupKm == null) {
+      storeWaitingOffer(pkg, fare, -1f, "No identifiqué la distancia de recogida. ESPERAR / CONFIRMAR.")
+      return
+    }
+    if (trips.size != 1) {
+      storeWaitingOffer(pkg, fare, (pickupKm ?: -1.0).toFloat(),
+        if (trips.isEmpty()) "Detecté el precio y la recogida, pero no la distancia del recorrido. ESPERAR / CONFIRMAR."
+        else "Hay varias distancias posibles para el recorrido. ESPERAR / CONFIRMAR.")
+      return
+    }
+    val tripKm = trips[0]
+    if (tripKm !in 0.2..300.0) {
+      storeWaitingOffer(pkg, fare, (pickupKm ?: -1.0).toFloat(), "La distancia del recorrido no es válida. ESPERAR / CONFIRMAR.")
+      return
+    }
+    val minuteMatches = Regex("([0-9]{1,3})\\s*(?:min|minutos?)", RegexOption.IGNORE_CASE).findAll(cardText).toList()
     val minutes = if (minuteMatches.size == 1) minuteMatches[0].groupValues[1].toIntOrNull() ?: 0 else 0
-
     val minimumPerKm = prefs.getFloat("auto_minimum_per_km", 2500f).toDouble()
     val fuelPrice = prefs.getFloat("auto_fuel_price", 15000f).toDouble()
     val kmPerLiter = prefs.getFloat("auto_km_per_liter", 35f).toDouble().coerceAtLeast(0.1)
     val maintenance = prefs.getFloat("auto_maintenance_per_km", 350f).toDouble()
     val otherCosts = prefs.getFloat("auto_other_costs_per_km", 100f).toDouble()
     val targetPerHour = prefs.getFloat("auto_target_per_hour", 18000f).toDouble()
-    // En inDrive la rentabilidad se calcula sobre TODOS los kilómetros:
-    // desplazamiento hasta recoger + recorrido con el pasajero.
-    // Si no se identifica la recogida, no se emite una recomendación de aceptar.
-    val totalKm = km.toDouble() + (pickupKm ?: 0.0)
+    val totalKm = tripKm + (pickupKm ?: 0.0)
+    if (totalKm <= 0.0) {
+      storeWaitingOffer(pkg, fare, (pickupKm ?: -1.0).toFloat(), "La distancia total no es válida. ESPERAR / CONFIRMAR.")
+      return
+    }
     val grossPerKm = fare / totalKm
     val costPerKm = fuelPrice / kmPerLiter + maintenance + otherCosts
     val net = fare - costPerKm * totalKm
     val netPerHour = if (minutes > 0) net / (minutes / 60.0) else 0.0
+    val maxPickupKm = prefs.getFloat("auto_max_pickup_distance_km", 5f).toDouble().coerceAtLeast(0.1)
     val decision = when {
       pickupKm != null && pickupKm > maxPickupKm -> "RECHAZAR"
-      pickupDistanceUnknown -> "REVISAR"
       grossPerKm < minimumPerKm || net <= 0 -> "RECHAZAR"
       minutes <= 0 -> "REVISAR"
       netPerHour >= targetPerHour -> "ACEPTAR"
@@ -232,35 +275,17 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val reason = when (decision) {
       "ACEPTAR" -> "La tarifa por kilómetro total y la ganancia estimada superan tus límites."
       "RECHAZAR" -> if (pickupKm != null && pickupKm > maxPickupKm) "La recogida está a %.1f km y supera tu máximo de %.1f km.".format(Locale("es", "CO"), pickupKm, maxPickupKm) else "La tarifa o la ganancia neta estimada están por debajo de tus límites."
-      else -> if (pickupDistanceUnknown) "No pude identificar con seguridad la distancia hasta la recogida; revisa esta oferta." else "Faltan datos o la oferta no supera con claridad tus límites."
+      else -> "Faltan datos o la oferta no supera con claridad tus límites."
     }
-    val signature = "$pkg|$fare|$km|$minutes|${pickupKm ?: "?"}"
+    val signature = "$pkg|$fare|$tripKm|$minutes|" + (pickupKm ?: "?")
     val suggestedAmount = ceil(max(minimumPerKm, costPerKm + if (minutes > 0) targetPerHour * (minutes / 60.0) / totalKm else minimumPerKm) * totalKm / 1000.0).toLong() * 1000L
-
-    prefs.edit().putString("last_offer_signature", signature).putString("last_offer_recommendation", decision)
-      .putString("last_offer_reason", reason).putLong("last_offer_fare", fare).putFloat("last_offer_km", totalKm.toFloat())
-      .putFloat("last_offer_trip_km", km).putFloat("last_offer_pickup_km", pickupKm?.toFloat() ?: -1f)
+    prefs.edit().putString("last_offer_signature", signature)
+      .putString("last_offer_recommendation", decision).putString("last_offer_reason", reason)
+      .putLong("last_offer_fare", fare).putFloat("last_offer_km", totalKm.toFloat())
+      .putFloat("last_offer_trip_km", tripKm.toFloat()).putFloat("last_offer_pickup_km", (pickupKm ?: -1.0).toFloat())
       .putInt("last_offer_minutes", minutes).putLong("last_offer_per_km", grossPerKm.toLong())
       .putLong("last_offer_net", net.toLong()).putLong("last_offer_suggested_amount", suggestedAmount)
       .putString("last_offer_package", pkg).putLong("last_offer_analyzed_at", System.currentTimeMillis()).apply()
-
-    if (prefs.getBoolean("automatic_execution_enabled", false) &&
-      prefs.getString("last_auto_offer_signature", "") != signature) {
-      var actionSent = false
-      var action = ""
-      if (decision == "ACEPTAR") {
-        action = "ACCEPT"
-        actionSent = performVisibleAction(action, null)
-      } else if (decision == "RECHAZAR") {
-        // RECHAZAR significa rechazar la carrera en todas las plataformas.
-        // La negociación de precio en inDrive queda como acción manual independiente.
-        action = "REJECT"
-        actionSent = performVisibleAction(action, null)
-      }
-      if (actionSent) prefs.edit().putString("last_auto_offer_signature", signature)
-        .putString("last_auto_decision", action).putLong("last_auto_decision_at", System.currentTimeMillis()).apply()
-    }
-    sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
   }
 
   private fun collectVisibleText(node: AccessibilityNodeInfo?, out: StringBuilder, depth: Int) {
