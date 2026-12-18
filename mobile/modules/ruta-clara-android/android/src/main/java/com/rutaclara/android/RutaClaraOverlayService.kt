@@ -164,6 +164,15 @@ class RutaClaraOverlayService : Service() {
     orb = assistantOrb
     val orbFrame = FrameLayout(this)
     orbFrame.addView(assistantOrb, FrameLayout.LayoutParams(dp(64),dp(64),Gravity.CENTER))
+    // Iniciales DE (Diego Escorcia) centradas sobre la mascota del botón flotante.
+    val initials = TextView(this).apply {
+      text = "DE"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD
+      setTextColor(Color.WHITE); gravity = Gravity.CENTER
+      setShadowLayer(dp(4).toFloat(), 0f, dp(1).toFloat(), Color.rgb(0, 20, 38))
+      contentDescription = "DE, Diego Escorcia"
+      isClickable = false; isFocusable = false
+    }
+    orbFrame.addView(initials, FrameLayout.LayoutParams(dp(64),dp(64),Gravity.CENTER))
     val activityDot = TextView(this).apply {
       text="●"; textSize=13f; setTextColor(Color.rgb(75,255,157)); gravity=Gravity.CENTER
       background=GradientDrawable().apply { shape=GradientDrawable.OVAL; setColor(Color.rgb(9,28,42)); setStroke(dp(1),Color.WHITE) }
