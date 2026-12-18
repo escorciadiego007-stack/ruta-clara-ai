@@ -244,9 +244,11 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     if (offerFareRegex.findAll(candidate).count() == 1 &&
       (offerDistanceRegex.containsMatchIn(candidate) || offerContextRegex.containsMatchIn(candidate))) {
       val normalized = clean(candidate)
-      if (out.none { clean(it.second) == normalized }) {
-        val bounds = Rect()
-        node.getBoundsInScreen(bounds)
+      val bounds = Rect()
+      node.getBoundsInScreen(bounds)
+      // Solo eliminar la misma tarjeta repetida en el mismo punto de la jerarquía.
+      // Dos tarjetas visualmente idénticas en posiciones distintas son dos ofertas.
+      if (out.none { it.first == bounds.top && clean(it.second) == normalized }) {
         out.add(bounds.top to candidate)
       }
       return
