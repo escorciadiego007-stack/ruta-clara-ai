@@ -170,11 +170,16 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
     val cards = mutableListOf<String>()
     collectOfferCardTexts(root, cards, 0)
-    if (cards.isEmpty()) {
-      storeWaitingOffer(pkg, 0L, -1f, "No pude separar con seguridad una oferta de la lista. ESPERAR / CONFIRMAR.")
-    } else {
-      evaluateOfferCard(pkg, cards.first())
-      prefs.edit().putInt("last_visible_offer_count", cards.size).apply()
+    when {
+      cards.isEmpty() -> storeNoOffer(pkg)
+      cards.size > 1 -> {
+        storeWaitingOffer(pkg, 0L, -1f, "Hay varias ofertas visibles. No voy a mezclar sus datos; abre una sola oferta para analizarla.")
+        prefs.edit().putInt("last_visible_offer_count", cards.size).apply()
+      }
+      else -> {
+        evaluateOfferCard(pkg, cards.single())
+        prefs.edit().putInt("last_visible_offer_count", 1).apply()
+      }
     }
     sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
   }
@@ -194,6 +199,25 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     for (i in 0 until node.childCount) {
       try { collectOfferCardTexts(node.getChild(i), out, depth + 1) } catch (_: Exception) { }
     }
+  }
+
+  /** Limpia cualquier oferta anterior cuando la pantalla actual no contiene una oferta reconocible. */
+  private fun storeNoOffer(pkg: String) {
+    prefs.edit()
+      .putString("last_offer_signature", "")
+      .putString("last_offer_recommendation", "")
+      .putString("last_offer_reason", "Esperando una oferta visible.")
+      .putLong("last_offer_fare", 0L)
+      .putFloat("last_offer_km", 0f)
+      .putFloat("last_offer_trip_km", 0f)
+      .putFloat("last_offer_pickup_km", -1f)
+      .putInt("last_offer_minutes", 0)
+      .putLong("last_offer_per_km", 0L)
+      .putLong("last_offer_net", 0L)
+      .putLong("last_offer_suggested_amount", 0L)
+      .putString("last_offer_package", pkg)
+      .putLong("last_offer_analyzed_at", 0L)
+      .apply()
   }
 
   private fun storeWaitingOffer(pkg: String, fare: Long, pickupKm: Float, reason: String) {
@@ -227,11 +251,13 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val pickups = mutableListOf<Double>()
     val trips = mutableListOf<Double>()
     for (match in offerDistanceRegex.findAll(cardText)) {
-      val prefix = clean(cardText.substring(max(0, match.range.first - 28), match.range.first))
+      val prefix = clean(cardText.substring(max(0, match.range.first - 48), match.range.first))
+      val suffix = clean(cardText.substring(match.range.last + 1, minOf(cardText.length, match.range.last + 49)))
       val value = match.groupValues[1].replace(",", ".").toDoubleOrNull() ?: continue
       val unit = clean(match.groupValues[2])
       val km = if (unit == "m" || unit.startsWith("metro")) value / 1000.0 else value
-      if (prefix.contains("~") || Regex("recogida|hasta el conductor|distancia al conductor|para recogerte|por ti").containsMatchIn(prefix)) pickups.add(km)
+      val pickupLabel = Regex("recogida|hasta el conductor|distancia al conductor|distancia de recogida|para recogerte|por ti")
+      if (prefix.contains("~") || pickupLabel.containsMatchIn(prefix) || pickupLabel.containsMatchIn(suffix)) pickups.add(km)
       else trips.add(km)
     }
     val pickupKm = if (pkg == "sinet.startup.inDriver" && pickups.size == 1) pickups[0] else null
