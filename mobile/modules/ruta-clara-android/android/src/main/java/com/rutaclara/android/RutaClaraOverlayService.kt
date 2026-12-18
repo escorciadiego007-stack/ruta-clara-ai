@@ -206,6 +206,7 @@ class RutaClaraOverlayService : Service() {
     detailView?.text=if(fare>0 && km>0) {
       "Pago: COP "+fare+"  •  "+String.format(Locale("es","CO"),"%.1f",km)+" km"+
         (if(minutes>0) "  •  "+minutes+" min" else "")+
+        (if(prefs.getFloat("last_offer_pickup_km",-1f)>=0f) "\nRecogida: "+String.format(Locale("es","CO"),"%.1f",prefs.getFloat("last_offer_pickup_km",-1f))+" km (máximo: "+String.format(Locale("es","CO"),"%.1f",prefs.getFloat("last_offer_max_pickup_km",5f))+" km)" else "")+
         "\nPago por km: COP "+perKm+"\nNeto estimado: COP "+net+(if(suggested>fare) "\nPrecio sugerido: COP "+suggested else "")
     } else if(paused) "Lectura detenida. Toca REANUDAR cuando quieras continuar."
     else "La lectura y el análisis ocurren en segundo plano; no muestro la transcripción de pantalla."
@@ -224,7 +225,8 @@ class RutaClaraOverlayService : Service() {
       automaticDecision=="ACCEPT" -> "La oferta cumple tus criterios. Envié la acción de aceptar; verifica que la plataforma confirme el viaje."
       automaticDecision=="REJECT" -> "La oferta no cumple tus criterios. Envié la acción de rechazar; verifica que la plataforma confirme el rechazo."
       decision=="ACEPTAR" -> "Detecté una carrera de "+fare+" pesos por "+distance+" kilómetros, unos "+rate+" pesos por kilómetro. Te recomiendo aceptarla."
-      decision=="RECHAZAR" && prefs.getString("last_offer_package","")=="sinet.startup.inDriver" -> "Esta oferta está por debajo de tus límites. El precio que te recomiendo proponer es "+prefs.getLong("last_offer_suggested_amount",0L)+" pesos."
+      decision=="RECHAZAR" && prefs.getString("last_offer_package","")=="sinet.startup.inDriver" && prefs.getFloat("last_offer_pickup_km",-1f)>prefs.getFloat("last_offer_max_pickup_km",5f) -> "La recogida supera tu distancia máxima configurada. Te recomiendo rechazar esta carrera; no conviene negociar el precio."
+      decision=="RECHAZAR" && prefs.getString("last_offer_package","")=="sinet.startup.inDriver" -> "Esta oferta no cumple tus límites de rentabilidad. Si inDrive permite una contraoferta, puedes proponer "+prefs.getLong("last_offer_suggested_amount",0L)+" pesos."
       decision=="RECHAZAR" -> "Esta carrera no conviene. El ingreso es de "+rate+" pesos por kilómetro. Te recomiendo rechazarla."
       else -> "Detecté una carrera de "+fare+" pesos y "+distance+" kilómetros. Necesito revisar más datos antes de recomendarte."
     }
@@ -236,6 +238,18 @@ class RutaClaraOverlayService : Service() {
   private fun proposePrice() {
     if(prefs.getString("last_offer_package","")!="sinet.startup.inDriver") {
       Toast.makeText(this,"La propuesta de precio está disponible para inDrive.",Toast.LENGTH_LONG).show(); return
+    }
+    val pickupKm=prefs.getFloat("last_offer_pickup_km",-1f)
+    val maxPickupKm=prefs.getFloat("last_offer_max_pickup_km",5f)
+    if(pickupKm<0f) {
+      Toast.makeText(this,"No pude confirmar la distancia de recogida. Revisa la oferta antes de negociar.",Toast.LENGTH_LONG).show()
+      speak("No pude confirmar la distancia hasta la recogida. Revisa la oferta; no enviaré una contraoferta todavía.")
+      return
+    }
+    if(pickupKm>maxPickupKm) {
+      Toast.makeText(this,"La recogida supera tu máximo configurado. Debes rechazar esta oferta; no enviaré una contraoferta.",Toast.LENGTH_LONG).show()
+      speak("La recogida supera tu distancia máxima. Te recomiendo rechazar esta carrera; no enviaré una contraoferta.")
+      return
     }
     val amount=prefs.getLong("last_offer_suggested_amount",0L)
     if(amount<1000L) { Toast.makeText(this,"Todavía no tengo un precio recomendado.",Toast.LENGTH_LONG).show(); return }
