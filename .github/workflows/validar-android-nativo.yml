@@ -62,3 +62,5 @@ jobs:
           path: mobile/android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 7
+
+# Validación de la última revisión de RUTA CLARA AI.
