@@ -249,7 +249,10 @@ class RutaClaraAccessibilityService : AccessibilityService() {
 
   private fun evaluateOfferCard(pkg: String, cardText: String) {
     if (!prefs.getBoolean("copilot_active", false) || prefs.getBoolean("copilot_paused", false)) return
-    val fares = offerFareRegex.findAll(cardText).toList()
+    // Normaliza espacios no separables que aparecen en importes y textos de Android.
+    val text = cardText.replace('\u00A0', ' ').replace('\u202F', ' ')
+      .replace(Regex("\\s+"), " ").trim()
+    val fares = offerFareRegex.findAll(text).toList()
     if (fares.size != 1) {
       storeWaitingOffer(pkg, 0L, -1f, "El precio es ambiguo. ESPERAR / CONFIRMAR.")
       return
@@ -265,9 +268,9 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     }
     val pickups = mutableListOf<Double>()
     val trips = mutableListOf<Double>()
-    for (match in offerDistanceRegex.findAll(cardText)) {
-      val prefix = clean(cardText.substring(max(0, match.range.first - 48), match.range.first))
-      val suffix = clean(cardText.substring(match.range.last + 1, minOf(cardText.length, match.range.last + 49)))
+    for (match in offerDistanceRegex.findAll(text)) {
+      val prefix = clean(text.substring(max(0, match.range.first - 48), match.range.first))
+      val suffix = clean(text.substring(match.range.last + 1, minOf(text.length, match.range.last + 49)))
       val value = match.groupValues[1].replace(",", ".").toDoubleOrNull() ?: continue
       val unit = clean(match.groupValues[2])
       val km = if (unit == "m" || unit.startsWith("metro")) value / 1000.0 else value
@@ -295,7 +298,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       storeWaitingOffer(pkg, fare, (pickupKm ?: -1.0).toFloat(), "La distancia del recorrido no es válida. ESPERAR / CONFIRMAR.")
       return
     }
-    val minuteMatches = Regex("([0-9]{1,3})\\s*(?:min|minutos?)", RegexOption.IGNORE_CASE).findAll(cardText).toList()
+    val minuteMatches = Regex("([0-9]{1,3})\\s*(?:min|minutos?)", RegexOption.IGNORE_CASE).findAll(text).toList()
     val minutes = if (minuteMatches.size == 1) minuteMatches[0].groupValues[1].toIntOrNull() ?: 0 else 0
     val minimumPerKm = prefs.getFloat("auto_minimum_per_km", 2500f).toDouble()
     val fuelPrice = prefs.getFloat("auto_fuel_price", 15000f).toDouble()
