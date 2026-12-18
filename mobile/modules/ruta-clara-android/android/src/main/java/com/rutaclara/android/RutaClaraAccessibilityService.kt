@@ -197,7 +197,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
         prefs.edit().putInt("last_visible_offer_count", cards.size).apply()
       }
       cards.size == 1 -> {
-        prefs.edit().putString("current_offer_candidate", cards.single().second)
+        prefs.edit().putString("current_offer_candidate_hash", fingerprint(clean(cards.single().second)))
           .putInt("current_offer_candidate_position", cards.single().first).apply()
         evaluateOfferCard(pkg, cards.single().second)
         saveSingleOfferQueue()
@@ -212,7 +212,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
         val screenDistanceCount = offerDistanceRegex.findAll(screenText).count()
         when {
           screenFareCount == 1 && screenDistanceCount >= 1 -> {
-            prefs.edit().putString("current_offer_candidate", screenText).putInt("current_offer_candidate_position", -1).apply()
+            prefs.edit().putString("current_offer_candidate_hash", fingerprint(clean(screenText))).putInt("current_offer_candidate_position", -1).apply()
             evaluateOfferCard(pkg, screenText)
             saveSingleOfferQueue()
             prefs.edit().putInt("last_visible_offer_count", 1).apply()
@@ -303,7 +303,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val queue = JSONArray()
     val seen = mutableSetOf<String>()
     for ((position, cardText) in unique) {
-      prefs.edit().putString("current_offer_candidate", cardText).putInt("current_offer_candidate_position", position).apply()
+      prefs.edit().putString("current_offer_candidate_hash", fingerprint(clean(cardText))).putInt("current_offer_candidate_position", position).apply()
       evaluateOfferCard(pkg, cardText)
       val item = captureCurrentOffer()
       val signature = item.optString("last_offer_signature")
@@ -338,8 +338,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
 
   private fun storeWaitingOffer(pkg: String, fare: Long, pickupKm: Float, reason: String) {
     // Firma estable: los eventos repetidos de la misma pantalla no deben repetir el aviso de voz.
-    val candidate = prefs.getString("current_offer_candidate", "") ?: ""
-    val candidateHash = if (candidate.isBlank()) "" else fingerprint(clean(candidate))
+    val candidateHash = prefs.getString("current_offer_candidate_hash", "") ?: ""
     val candidatePosition = prefs.getInt("current_offer_candidate_position", -1)
     val signature = "$pkg|WAIT|$fare|$pickupKm|$candidatePosition|$candidateHash|${reason.hashCode()}"
     prefs.edit().putString("last_offer_signature", signature)
