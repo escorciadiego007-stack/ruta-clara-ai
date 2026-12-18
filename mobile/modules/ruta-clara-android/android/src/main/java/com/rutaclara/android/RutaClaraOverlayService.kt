@@ -239,8 +239,7 @@ class RutaClaraOverlayService : Service() {
     }
     val amount=prefs.getLong("last_offer_suggested_amount",0L)
     if(amount<1000L) { Toast.makeText(this,"Todavía no tengo un precio recomendado.",Toast.LENGTH_LONG).show(); return }
-    val filled=RutaClaraAccessibilityService.executeVisibleAction("SET_OFFER_AMOUNT",amount.toString())
-    val sent=if(filled) RutaClaraAccessibilityService.executeVisibleAction("MAKE_OFFER",null) else false
+    val sent=RutaClaraAccessibilityService.executeVisibleAction("SET_AND_MAKE_OFFER",amount.toString())
     Toast.makeText(this,if(sent) "Propuesta de COP $amount enviada. Comprueba la respuesta de inDrive."
       else "No encontré un campo de precio y un botón de oferta únicos. No envié nada.",Toast.LENGTH_LONG).show()
   }
