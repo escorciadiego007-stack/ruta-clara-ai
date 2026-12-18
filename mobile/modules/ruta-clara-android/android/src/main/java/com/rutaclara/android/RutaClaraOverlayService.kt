@@ -66,12 +66,22 @@ class RutaClaraOverlayService : Service() {
     textToSpeech = TextToSpeech(this) { status ->
       speechReady = status == TextToSpeech.SUCCESS
       if (speechReady) {
-        val language = textToSpeech?.setLanguage(Locale("es", "CO")) ?: TextToSpeech.LANG_NOT_SUPPORTED
+        val engine = textToSpeech
+        var language = engine?.setLanguage(Locale("es", "CO")) ?: TextToSpeech.LANG_NOT_SUPPORTED
+        if (language == TextToSpeech.LANG_MISSING_DATA || language == TextToSpeech.LANG_NOT_SUPPORTED) {
+          language = engine?.setLanguage(Locale("es", "ES")) ?: TextToSpeech.LANG_NOT_SUPPORTED
+        }
+        if (language == TextToSpeech.LANG_MISSING_DATA || language == TextToSpeech.LANG_NOT_SUPPORTED) {
+          language = engine?.setLanguage(Locale.getDefault()) ?: TextToSpeech.LANG_NOT_SUPPORTED
+        }
         speechReady = language != TextToSpeech.LANG_MISSING_DATA && language != TextToSpeech.LANG_NOT_SUPPORTED
+        if (speechReady) engine?.setSpeechRate(1.0f)
         val name = prefs.getString("driver_name", "")?.trim().orEmpty()
-        speak(if (name.isBlank()) "RUTA CLARA AI activado. Estoy listo para analizar tus viajes."
-          else "Hola, " + name + ". RUTA CLARA AI activado. Estoy listo para analizar tus viajes.")
-        refreshPanelText()
+        if (speechReady) {
+          speak(if (name.isBlank()) "RUTA CLARA AI activado. Estoy listo para analizar tus viajes."
+            else "Hola, " + name + ". RUTA CLARA AI activado. Estoy listo para analizar tus viajes.")
+          refreshPanelText()
+        }
       }
     }
     showAssistant()
@@ -115,22 +125,15 @@ class RutaClaraOverlayService : Service() {
       visibility = View.GONE
     }
     val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-    titleRow.addView(label("✦  RUTA CLARA AI", 15f, Color.rgb(93,224,255), true), LinearLayout.LayoutParams(0,-2,1f))
+    titleRow.addView(label("🐺  RUTA CLARA AI", 15f, Color.rgb(93,224,255), true), LinearLayout.LayoutParams(0,-2,1f))
     titleRow.addView(button("×", { togglePanel(false) }, Color.rgb(45,65,85)), LinearLayout.LayoutParams(dp(38),dp(36)))
     statusView = label("●  ANALIZANDO", 10f, Color.rgb(102,239,190), true)
     recommendationView = label("Estoy evaluando la carrera…", 15f, Color.WHITE, true)
     detailView = label("El análisis se mantiene oculto mientras trabajo.", 12f, Color.rgb(193,211,220))
-    val decisionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-    decisionRow.addView(button("ACEPTAR", { executeDecision("ACCEPT") }, Color.rgb(18,130,86)), LinearLayout.LayoutParams(0,-2,1f))
-    decisionRow.addView(button("RECHAZAR", { executeDecision("REJECT") }, Color.rgb(151,57,67)), LinearLayout.LayoutParams(0,-2,1f).apply { leftMargin = dp(8) })
-    val offerRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-    offerRow.addView(button("PROPONER PRECIO", { proposePrice() }, Color.rgb(27,112,145)), LinearLayout.LayoutParams(-1,-2))
     val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
     controls.addView(button("PAUSAR", { pause() }, Color.rgb(65,78,91)), LinearLayout.LayoutParams(0,-2,1f))
     controls.addView(button("REANUDAR", { resume() }, Color.rgb(35,100,100)), LinearLayout.LayoutParams(0,-2,1f).apply { leftMargin = dp(7) })
     card.addView(titleRow); card.addView(statusView); card.addView(recommendationView); card.addView(detailView)
-    card.addView(decisionRow, LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(7) })
-    card.addView(offerRow, LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(7) })
     card.addView(controls, LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(8) })
     card.addView(button("DESACTIVAR ASISTENTE", { deactivate() }, Color.rgb(82,48,60)),
       LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(8) })
@@ -188,45 +191,63 @@ class RutaClaraOverlayService : Service() {
 
   private fun refreshPanelText() {
     val active=prefs.getBoolean("copilot_active",false); val paused=prefs.getBoolean("copilot_paused",false)
-    statusView?.text=when { !active -> "●  DESACTIVADO"; paused -> "●  EN PAUSA"; else -> "●  ANALIZANDO EN SEGUNDO PLANO" }
-    statusView?.setTextColor(if(paused) Color.rgb(255,194,76) else Color.rgb(102,239,190))
     val analyzedAt=prefs.getLong("last_offer_analyzed_at",0L)
     val offerIsFresh=analyzedAt>0L && System.currentTimeMillis()-analyzedAt<=30000L
+    statusView?.text=when { !active -> "●  DESACTIVADO"; paused -> "●  EN PAUSA"; offerIsFresh -> "●  OFERTA DETECTADA"; else -> "●  ESPERANDO OFERTA" }
+    statusView?.setTextColor(if(paused || !offerIsFresh) Color.rgb(255,194,76) else Color.rgb(102,239,190))
     val decision=if(offerIsFresh) prefs.getString("last_offer_recommendation","") ?: "" else ""
     recommendationView?.text=when {
       paused -> "Estoy en pausa"; decision=="ACEPTAR" -> "✓  CARRERA RENTABLE"
-      decision=="RECHAZAR" -> "⚠  NO ES RENTABLE"; decision=="REVISAR" -> "◇  NECESITO REVISAR"
-      else -> "Estoy analizando las ofertas…"
+      decision=="RECHAZAR" -> "⚠  NO ES RENTABLE"; decision=="REVISAR" -> "◇  ESPERAR / CONFIRMAR"
+      else -> "ESPERANDO UNA OFERTA"
     }
     val fare=if(offerIsFresh) prefs.getLong("last_offer_fare",0L) else 0L
-    val km=if(offerIsFresh) prefs.getFloat("last_offer_km",0f).toDouble() else 0.0
+    val totalKm=if(offerIsFresh) prefs.getFloat("last_offer_km",0f).toDouble() else 0.0
+    val tripKm=if(offerIsFresh) prefs.getFloat("last_offer_trip_km",0f).toDouble() else 0.0
+    val pickupKm=if(offerIsFresh) prefs.getFloat("last_offer_pickup_km",-1f).toDouble() else -1.0
     val minutes=prefs.getInt("last_offer_minutes",0); val perKm=prefs.getLong("last_offer_per_km",0L)
     val net=prefs.getLong("last_offer_net",0L)
-    val suggested=prefs.getLong("last_offer_suggested_amount",0L)
-    detailView?.text=if(fare>0 && km>0) {
-      "Pago: COP "+fare+"  •  "+String.format(Locale("es","CO"),"%.1f",km)+" km"+
+    val reason=if(offerIsFresh) prefs.getString("last_offer_reason","") ?: "" else ""
+    detailView?.text=when {
+      paused -> "Lectura detenida. Toca REANUDAR cuando quieras continuar."
+      !offerIsFresh -> "Esperando una oferta visible de inDrive. Revisa que el permiso de accesibilidad esté activo."
+      fare>0L && totalKm<=0.0 -> "Precio detectado: COP "+fare+
+        (if(pickupKm>=0) "\nRecogida: "+String.format(Locale("es","CO"),"%.2f",pickupKm)+" km" else "")+
+        "\n"+reason
+      fare>0L && totalKm>0.0 -> "Pago: COP "+fare+
+        (if(pickupKm>=0) "\nRecogida: "+String.format(Locale("es","CO"),"%.2f",pickupKm)+" km" else "")+
+        (if(tripKm>0) "\nRecorrido: "+String.format(Locale("es","CO"),"%.1f",tripKm)+" km" else "")+
+        "\nDistancia total: "+String.format(Locale("es","CO"),"%.2f",totalKm)+" km"+
         (if(minutes>0) "  •  "+minutes+" min" else "")+
-        "\nPago por km: COP "+perKm+"\nNeto estimado: COP "+net+(if(suggested>fare) "\nPrecio sugerido: COP "+suggested else "")
-    } else if(paused) "Lectura detenida. Toca REANUDAR cuando quieras continuar."
-    else "La lectura y el análisis ocurren en segundo plano; no muestro la transcripción de pantalla."
-    announceOfferIfNeeded(decision,fare,km,perKm)
+        "\nPago por km total: COP "+perKm+"\nNeto estimado: COP "+net+
+        (if(reason.isNotBlank()) "\n"+reason else "")
+      else -> "No pude separar con seguridad una oferta. ESPERAR / CONFIRMAR."
+    }
+    announceOfferIfNeeded(decision,fare,totalKm,perKm)
   }
 
   private fun announceOfferIfNeeded(decision:String,fare:Long,km:Double,perKm:Long) {
-    if(!speechReady || fare<=0L || km<=0.0 || System.currentTimeMillis()-prefs.getLong("last_offer_analyzed_at",0L)>30000L) return
+    if(!speechReady || System.currentTimeMillis()-prefs.getLong("last_offer_analyzed_at",0L)>30000L) return
+    if(fare<=0L && decision!="REVISAR") return
+    if(fare>0L && km<=0.0 && decision!="REVISAR") return
     val signature=prefs.getString("last_offer_signature","") ?: return
     if(signature.isBlank() || prefs.getString("last_spoken_offer_signature","")==signature) return
     val autoSignature=prefs.getString("last_auto_offer_signature","")
     val automaticDecision=if(autoSignature==signature) prefs.getString("last_auto_decision","") ?: "" else ""
     val rate=String.format(Locale("es","CO"),"%.0f",perKm.toDouble())
     val distance=String.format(Locale("es","CO"),"%.1f",km)
+    val pickup=prefs.getFloat("last_offer_pickup_km",-1f).toDouble()
+    val trip=prefs.getFloat("last_offer_trip_km",0f).toDouble()
+    val pickupText=if(pickup>=0) String.format(Locale("es","CO"),"recogida %.1f kilómetros",pickup) else "recogida sin confirmar"
+    val tripText=if(trip>0) String.format(Locale("es","CO"),"recorrido %.1f kilómetros",trip) else "recorrido sin confirmar"
+    val routeSummary=pickupText+", "+tripText+", distancia total "+distance+" kilómetros"
     val message=when {
-      automaticDecision=="ACCEPT" -> "La oferta cumple tus criterios. Envié la acción de aceptar; verifica que la plataforma confirme el viaje."
-      automaticDecision=="REJECT" -> "La oferta no cumple tus criterios. Envié la acción de rechazar; verifica que la plataforma confirme el rechazo."
-      decision=="ACEPTAR" -> "Detecté una carrera de "+fare+" pesos por "+distance+" kilómetros, unos "+rate+" pesos por kilómetro. Te recomiendo aceptarla."
-      decision=="RECHAZAR" && prefs.getString("last_offer_package","")=="sinet.startup.inDriver" -> "Esta oferta está por debajo de tus límites. El precio que te recomiendo proponer es "+prefs.getLong("last_offer_suggested_amount",0L)+" pesos."
-      decision=="RECHAZAR" -> "Esta carrera no conviene. El ingreso es de "+rate+" pesos por kilómetro. Te recomiendo rechazarla."
-      else -> "Detecté una carrera de "+fare+" pesos y "+distance+" kilómetros. Necesito revisar más datos antes de recomendarte."
+      automaticDecision=="ACCEPT" -> "La oferta cumple tus criterios. La acción automática está desactivada en el modo asistido."
+      automaticDecision=="REJECT" -> "La oferta no cumple tus criterios. La acción automática está desactivada en el modo asistido."
+      decision=="ACEPTAR" -> "Detecté una carrera de "+fare+" pesos: "+routeSummary+", unos "+rate+" pesos por kilómetro. Te recomiendo aceptarla."
+      decision=="RECHAZAR" -> "Esta oferta no cumple tus límites: "+routeSummary+". Te recomiendo rechazarla."
+      decision=="REVISAR" && km<=0.0 -> "Todavía no puedo calcular esta oferta con seguridad. "+(prefs.getString("last_offer_reason","") ?: "Necesito confirmar los datos.")+" No la aceptes hasta completar la revisión."
+      else -> "Detecté una oferta de "+fare+" pesos: "+routeSummary+". Necesito confirmar los datos antes de recomendar aceptar o rechazar."
     }
     speak(message); prefs.edit().putString("last_spoken_offer_signature",signature).apply()
   }

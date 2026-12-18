@@ -109,7 +109,8 @@ class RutaClaraAndroidModule : Module() {
         throw Exception("Activa primero la asistencia de accesibilidad de RUTA CLARA AI en Ajustes de Android")
       }
       context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE).edit()
-        .putBoolean("copilot_active", true).putBoolean("copilot_paused", false).apply()
+        .putBoolean("copilot_active", true).putBoolean("copilot_paused", false)
+        .putBoolean("automatic_execution_enabled", false).apply()
       val intent = Intent(context, RutaClaraOverlayService::class.java)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent) else context.startService(intent)
       true
@@ -171,14 +172,15 @@ class RutaClaraAndroidModule : Module() {
     AsyncFunction("setAutomationConfig") { config: Map<String, Any> ->
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
       val editor = context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE).edit()
-      editor.putBoolean("automatic_execution_enabled", config["enabled"] as? Boolean ?: false)
+      // Primera etapa: bloquear cualquier aceptación/rechazo automático hasta validar la lectura y los cálculos en el teléfono.
+      editor.putBoolean("automatic_execution_enabled", false)
       editor.putFloat("auto_minimum_per_km", (config["minimumPerKm"] as? Number)?.toFloat() ?: 2500f)
       editor.putFloat("auto_fuel_price", (config["fuelPrice"] as? Number)?.toFloat() ?: 15000f)
       editor.putFloat("auto_km_per_liter", (config["kmPerLiter"] as? Number)?.toFloat() ?: 35f)
       editor.putFloat("auto_maintenance_per_km", (config["maintenancePerKm"] as? Number)?.toFloat() ?: 350f)
       editor.putFloat("auto_other_costs_per_km", (config["otherCostPerKm"] as? Number)?.toFloat() ?: 100f)
       editor.putFloat("auto_target_per_hour", (config["targetNetPerHour"] as? Number)?.toFloat() ?: 18000f)
-      editor.putFloat("auto_max_pickup_distance_km", (config["maxPickupDistanceKm"] as? Number)?.toFloat() ?: 5f)
+      editor.putFloat("auto_max_pickup_distance_km", ((config["maxPickupDistanceKm"] as? Number)?.toFloat() ?: 5f).coerceAtLeast(0f))
       editor.apply()
       true
     }
