@@ -201,7 +201,10 @@ class RutaClaraOverlayService : Service() {
     statusView?.setTextColor(if(paused) Color.rgb(255,194,76) else Color.rgb(102,239,190))
     val analyzedAt=prefs.getLong("last_offer_analyzed_at",0L)
     val offerIsFresh=analyzedAt>0L && System.currentTimeMillis()-analyzedAt<=30000L
-    val decision=if(offerIsFresh) prefs.getString("last_offer_recommendation","") ?: "" else ""
+    val multiAt=prefs.getLong("visible_multi_offer_at",0L)
+    val multiCount=prefs.getInt("visible_multi_offer_count",0)
+    val multiOffersFresh=multiCount>1 && multiAt>0L && System.currentTimeMillis()-multiAt<=30000L
+    val decision=if(multiOffersFresh) "REVISAR" else if(offerIsFresh) prefs.getString("last_offer_recommendation","") ?: "" else ""
     recommendationView?.text=when {
       paused -> "Estoy en pausa"; decision=="ACEPTAR" -> "✓  CARRERA RENTABLE"
       decision=="RECHAZAR" -> "⚠  NO ES RENTABLE"; decision=="REVISAR" -> "◇  NECESITO REVISAR"
@@ -212,7 +215,9 @@ class RutaClaraOverlayService : Service() {
     val minutes=prefs.getInt("last_offer_minutes",0); val perKm=prefs.getLong("last_offer_per_km",0L)
     val net=prefs.getLong("last_offer_net",0L)
     val suggested=prefs.getLong("last_offer_suggested_amount",0L)
-    detailView?.text=if(fare>0 && km>0) {
+    detailView?.text=if(multiOffersFresh) {
+      "Detecté "+multiCount+" ofertas o tarifas visibles. No combinaré sus datos ni ejecutaré una acción hasta poder identificar cada oferta por separado."
+    } else if(fare>0 && km>0) {
       "Pago: COP "+fare+"  •  "+String.format(Locale("es","CO"),"%.1f",km)+" km"+
         (if(minutes>0) "  •  "+minutes+" min" else "")+
         "\nPago por km: COP "+perKm+"\nNeto estimado: COP "+net+(if(suggested>fare) "\nPrecio sugerido: COP "+suggested else "")
