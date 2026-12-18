@@ -2,10 +2,24 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DriverSettings, Offer, DEFAULT_SETTINGS } from './types';
 const SETTINGS = 'ruta-clara-settings-v1', OFFERS = 'ruta-clara-offers-v1';
 export async function loadSettings(): Promise<DriverSettings> {
-  try { const raw = await AsyncStorage.getItem(SETTINGS); return raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : DEFAULT_SETTINGS; }
-  catch { return DEFAULT_SETTINGS; }
+  try {
+    const raw = await AsyncStorage.getItem(SETTINGS);
+    const saved = raw ? JSON.parse(raw) : {};
+    return {
+      ...DEFAULT_SETTINGS,
+      ...saved,
+      fuelPrice: 0,
+      kmPerLiter: 0,
+      maintenancePerKm: 0,
+      otherCostPerKm: 0,
+      maxPickupDistanceKm: Number.isFinite(Number(saved.maxPickupDistanceKm)) ? Number(saved.maxPickupDistanceKm) : 50
+    };
+  } catch { return DEFAULT_SETTINGS; }
 }
-export async function saveSettings(s: DriverSettings) { await AsyncStorage.setItem(SETTINGS, JSON.stringify(s)); }
+export async function saveSettings(s: DriverSettings) {
+  const normalized: DriverSettings = { ...s, fuelPrice: 0, kmPerLiter: 0, maintenancePerKm: 0, otherCostPerKm: 0 };
+  await AsyncStorage.setItem(SETTINGS, JSON.stringify(normalized));
+}
 export async function loadOffers(): Promise<Offer[]> {
   try { return JSON.parse((await AsyncStorage.getItem(OFFERS)) || '[]'); } catch { return []; }
 }
