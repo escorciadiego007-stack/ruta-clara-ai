@@ -1,0 +1,58 @@
+name: Validar compilación Android nativa
+
+on:
+  pull_request:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/validar-android-nativo.yml"
+  push:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/validar-android-nativo.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+      - name: Preparar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Preparar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Instalar dependencias
+        run: npm install --no-audit --no-fund
+      - name: Evitar descarga externa de toolchains Foojay
+        run: |
+          FILE="node_modules/@react-native/gradle-plugin/settings.gradle.kts"
+          if [ -f "$FILE" ]; then
+            sed -i '/org\.gradle\.toolchains\.foojay-resolver-convention/d' "$FILE"
+          fi
+      - name: Generar proyecto Android
+        run: npx expo prebuild --platform android --non-interactive
+      - name: Compilar APK de validación
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+      - name: Guardar APK de validación
+        uses: actions/upload-artifact@v4
+        with:
+          name: ruta-clara-ai-apk-validacion
+          path: mobile/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 7
