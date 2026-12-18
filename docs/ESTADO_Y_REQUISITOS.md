@@ -3,8 +3,8 @@
 ## Requisitos confirmados
 - Aplicación completamente en español.
 - Máxima rapidez en detección, análisis, cálculo y decisión, sin sacrificar exactitud.
-- La voz hablada por la burbuja DE debe sonar más pausada (referencia inicial: 0.9x; rango deseado 0.8x–1.0x).
-- La velocidad de reproducción de audio dentro de la aplicación es un control independiente y debe poder aumentarse sin modificar la velocidad de la voz de DE.
+- La voz hablada por la burbuja DE debe reproducirse a velocidad normal (1x), no a 2x.
+- La aplicación debe priorizar rapidez de detección, análisis, cálculo, decisión y ejecución, sin sacrificar la exactitud ni confundir la velocidad de voz con la velocidad de procesamiento.
 - Modo asistido como modo inicial de prueba; modo automático solo cuando sea compatible y permitido.
 - Leer ofertas en orden vertical, de arriba hacia abajo, procesándolas una por una.
 - Mantener internamente una ficha independiente por oferta: importe, recogida, destino, kilómetros y tiempo. Nunca mezclar datos; estos datos no se muestran en el icono flotante.
@@ -32,7 +32,6 @@
 - La voz debe anunciar decisiones sin bloquear el procesamiento de las siguientes ofertas.
 - No se debe habilitar aceptación automática por lotes: primero debe verificarse la identidad y vigencia de cada oferta y la compatibilidad de la plataforma.
 - Probar el icono generado, la mascota flotante, lectura real de ofertas, cálculos, velocidad de la voz DE, consumo de batería y permisos en el Motorola del usuario.
-- Implementar y validar por separado el control de velocidad de reproducción de audio de la aplicación cuando exista un reproductor de audio; no reutilizar ni modificar la velocidad TTS de la burbuja DE.
 - Generar y validar una nueva APK antes de compartirla.
 
 ## Reglas de seguridad
@@ -41,7 +40,6 @@
 - Si falta un dato o hay ambigüedad entre ofertas, no aceptar ni rechazar automáticamente.
 - Configurar y probar la aplicación con el vehículo detenido.
 
-## Controles de audio separados (corrección de requisito)
-- Voz de la burbuja DE: control TTS propio, ajustado inicialmente a 0.9x en Android (`TextToSpeech.setSpeechRate`) y en el saludo de la app (`expo-speech`). Este ajuste afecta únicamente la voz del asistente.
-- Reproducción de audio dentro de la aplicación: debe tener su propio control de velocidad, independiente del TTS de DE. En la revisión del código actual no se encontró un reproductor de audio ni una función de cambio de velocidad de reproducción; por eso este control sigue pendiente y no se declara implementado.
-- No llamar a este requisito “voz a 2x”: esa descripción era incorrecta para la voz de la burbuja.
+## Velocidad de voz y rapidez de funcionamiento
+- La voz de la burbuja DE y el saludo de confirmación de la aplicación se reproducen a velocidad normal (1x). No aplicar 2x ni ralentizar a 0.9x.
+- La rapidez de la aplicación se refiere a detectar ofertas, analizarlas, calcular y decidir con agilidad y ejecutar la acción permitida cuanto antes. Debe optimizarse por separado de la velocidad de voz, sin omitir validaciones de seguridad ni sacrificar exactitud.

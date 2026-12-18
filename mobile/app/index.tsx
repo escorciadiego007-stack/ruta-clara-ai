@@ -12,8 +12,8 @@ type Mode = 'ASISTIDO' | 'AUTOMÁTICO';
 type AndroidPermissions = { notifications:boolean; notificationListener:boolean; overlay:boolean; accessibility:boolean; location:boolean };
 type CapturedNotice = { packageName:string; title:string; text:string; receivedAt:number };
 type ParsedNotice = { fare:number|null; km:number|null; minutes:number|null; platform:string; raw:string };
-// Velocidad de la voz de confirmación dentro de la app; independiente de la reproducción de audio.
-const ASSISTANT_SPEECH_RATE = 0.9;
+// La voz de confirmación se reproduce a velocidad normal (1x).
+const ASSISTANT_SPEECH_RATE = 1.0;
 function parseCapturedNotice(n:CapturedNotice):ParsedNotice {
  const raw=(n.title+' '+n.text).replace(/\u00a0/g,' ');
  const platform=n.packageName.includes('uber')?'Uber':n.packageName.includes('didi')?'DiDi':n.packageName.includes('inDriver')?'inDrive':'Plataforma';
