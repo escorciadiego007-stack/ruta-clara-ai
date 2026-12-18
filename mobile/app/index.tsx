@@ -26,7 +26,8 @@ function parseCapturedNotice(n:CapturedNotice):ParsedNotice {
 const RutaClaraAndroid = Platform.OS === 'android' ? requireNativeModule<any>('RutaClaraAndroid') : null;
 export default function Home() {
  const [tab,setTab]=useState<Tab>('INICIO'),[mode,setMode]=useState<Mode>('ASISTIDO');
- const [voiceActive,setVoiceActive]=useState(false);\n const permissionFlowActive=useRef(false);
+ const [voiceActive,setVoiceActive]=useState(false);
+ const permissionFlowActive=useRef(false);
  const [androidPermissions,setAndroidPermissions]=useState<AndroidPermissions>({notifications:false,notificationListener:false,overlay:false,accessibility:false,location:false});
  const [capturedNotices,setCapturedNotices]=useState<CapturedNotice[]>([]);
  const [androidLoading,setAndroidLoading]=useState(false);
