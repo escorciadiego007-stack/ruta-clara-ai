@@ -36,7 +36,7 @@ export default function Home() {
  const [settings,setSettings]=useState<DriverSettings>(DEFAULT_SETTINGS),[offers,setOffers]=useState<Offer[]>([]);
  const [fare,setFare]=useState('18000'),[km,setKm]=useState('6.5'),[minutes,setMinutes]=useState('22'),[platform,setPlatform]=useState('Uber');
  const [origin,setOrigin]=useState('Punto de recogida'),[destination,setDestination]=useState('Destino del viaje');
- useEffect(()=>{(async()=>{setSettings(await loadSettings());setOffers(await loadOffers());})();},[]);
+ useEffect(()=>{(async()=>{setSettings(await loadSettings());setOffers(await loadOffers());if(RutaClaraAndroid){try{setDriverName(await RutaClaraAndroid.getDriverName()||'');}catch(_){}}})();},[]);
  // El copiloto solo se inicia cuando el conductor pulsa ACTIVAR.
 
 
