@@ -198,7 +198,9 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       .putString("last_offer_package", pkg).putLong("last_offer_analyzed_at", System.currentTimeMillis()).apply()
 
     if (prefs.getBoolean("automatic_execution_enabled", false) &&
-      prefs.getString("last_auto_offer_signature", "") != signature) {
+      prefs.getString("last_auto_offer_signature", "") != signature &&
+      prefs.getString("last_auto_offer_attempt_signature", "") != signature) {
+      prefs.edit().putString("last_auto_offer_attempt_signature", signature).apply()
       var actionSent = false
       var action = ""
       if (decision == "ACEPTAR") {
