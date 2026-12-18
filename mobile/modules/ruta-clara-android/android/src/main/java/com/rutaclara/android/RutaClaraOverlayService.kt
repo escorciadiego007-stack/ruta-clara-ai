@@ -159,7 +159,22 @@ class RutaClaraOverlayService : Service() {
     container.addView(card, FrameLayout.LayoutParams(dp(300), -2, Gravity.END or Gravity.TOP).apply {
       rightMargin = dp(4); topMargin = dp(68)
     })
-    container.addView(assistantOrb, FrameLayout.LayoutParams(dp(64), dp(64), Gravity.END or Gravity.TOP))
+    val orbWithLens = FrameLayout(this)
+    orbWithLens.addView(assistantOrb, FrameLayout.LayoutParams(dp(64), dp(64), Gravity.CENTER))
+    val lensBadge = TextView(this).apply {
+      text = "🔎"
+      textSize = 15f
+      gravity = Gravity.CENTER
+      background = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        setColor(Color.rgb(13, 31, 47))
+        setStroke(dp(1), Color.WHITE)
+      }
+      elevation = dp(14).toFloat()
+      contentDescription = "Vigilando ofertas"
+    }
+    orbWithLens.addView(lensBadge, FrameLayout.LayoutParams(dp(27), dp(27), Gravity.END or Gravity.BOTTOM))
+    container.addView(orbWithLens, FrameLayout.LayoutParams(dp(70), dp(70), Gravity.END or Gravity.TOP))
     panel = card
     root = container
     refreshPanelText()
