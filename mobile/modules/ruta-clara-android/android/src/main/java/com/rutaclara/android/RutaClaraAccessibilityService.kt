@@ -235,7 +235,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       val value = match.groupValues[1].replace(",", ".").toDoubleOrNull() ?: return@mapNotNull null
       val unit = match.groupValues[2].lowercase(Locale.ROOT)
       if (unit.startsWith("metro")) value / 1000.0 else value
-    }.distinct().singleOrNull()
+    }.maxOrNull()
     val maxPickupKm = prefs.getFloat("auto_max_pickup_distance_km", 50f).toDouble().coerceAtLeast(0.0)
     val minuteMatches = Regex("([0-9]{1,3})\\s*(?:min|minutos?)", RegexOption.IGNORE_CASE).findAll(text).toList()
     val minutes = if (minuteMatches.size == 1) minuteMatches[0].groupValues[1].toIntOrNull() ?: 0 else 0
