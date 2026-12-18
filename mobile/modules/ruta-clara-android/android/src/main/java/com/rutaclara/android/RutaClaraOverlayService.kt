@@ -188,9 +188,9 @@ class RutaClaraOverlayService : Service() {
     val net = prefs.getLong("last_offer_net", 0L)
     val reason = prefs.getString("last_offer_reason", "") ?: ""
     detailView?.text = if (fare > 0 && km > 0) {
-      "Pago: $\u0024${fare}  •  ${String.format(java.util.Locale("es", "CO"), "%.1f", km)} km" +
+      "Pago: COP ${fare}  •  ${String.format(java.util.Locale("es", "CO"), "%.1f", km)} km" +
         (if (minutes > 0) "  •  $minutes min" else "") +
-        "\nPago por km: $\u0024${perKm}\nNeto estimado: $\u0024${net}\n$reason"
+        "\nPago por km: COP ${perKm}\nNeto estimado: COP ${net}\n$reason"
     } else if (paused) "Lectura detenida. Toca REANUDAR cuando quieras continuar."
     else "Todavía no tengo una oferta completa. Mantén visible la pantalla de inDrive."
   }
