@@ -241,7 +241,12 @@ class RutaClaraOverlayService : Service() {
     }
     val pickupKm=prefs.getFloat("last_offer_pickup_km",-1f)
     val maxPickupKm=prefs.getFloat("last_offer_max_pickup_km",5f)
-    if(pickupKm>=0f && pickupKm>maxPickupKm) {
+    if(pickupKm<0f) {
+      Toast.makeText(this,"No pude confirmar la distancia de recogida. Revisa la oferta antes de negociar.",Toast.LENGTH_LONG).show()
+      speak("No pude confirmar la distancia hasta la recogida. Revisa la oferta; no enviaré una contraoferta todavía.")
+      return
+    }
+    if(pickupKm>maxPickupKm) {
       Toast.makeText(this,"La recogida supera tu máximo configurado. Debes rechazar esta oferta; no enviaré una contraoferta.",Toast.LENGTH_LONG).show()
       speak("La recogida supera tu distancia máxima. Te recomiendo rechazar esta carrera; no enviaré una contraoferta.")
       return
