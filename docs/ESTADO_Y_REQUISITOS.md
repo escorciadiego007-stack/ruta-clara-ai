@@ -5,17 +5,20 @@
 - Máxima rapidez en detección, análisis, cálculo, decisión y respuesta por voz, sin sacrificar exactitud.
 - Modo asistido como modo inicial de prueba; modo automático solo cuando sea compatible y permitido.
 - Leer ofertas en orden vertical, de arriba hacia abajo, procesándolas una por una.
-- Mantener una ficha independiente por oferta: importe, recogida, destino, kilómetros y tiempo. Nunca mezclar datos.
+- Mantener internamente una ficha independiente por oferta: importe, recogida, destino, kilómetros y tiempo. Nunca mezclar datos; estos datos no se muestran en el icono flotante.
 - Mantener una cola ordenada que se actualice al aparecer o desaparecer ofertas y evite procesar repetidamente la misma oferta.
 - Empezar a decidir sobre la primera oferta sin esperar a terminar la lista completa.
-- Antes de cualquier acción, comprobar que la oferta sigue visible y que la acción corresponde inequívocamente a esa oferta.
+- Antes de cualquier acción, verificar internamente que la oferta sigue visible y que la acción corresponde inequívocamente a esa oferta. Esta comprobación no debe generar una lista o cuadro visible.
 - Aplicar siempre tarifa mínima por kilómetro y distancia máxima de recogida configuradas.
 - La voz no debe bloquear la detección ni el análisis de ofertas siguientes.
-- Muñeco flotante compacto con identidad propia, usando el recurso visual de mascota.
+- ÚNICO elemento flotante visible: un ícono/círculo pequeño y compacto, tipo mascota/logo, que sirve para activar o desactivar el asistente.
+- El círculo flotante no muestra texto, importes, ofertas, listas, paneles ni cuadros. La lectura y el análisis ocurren en segundo plano.
+- No crear ni mostrar un cuadro flotante, panel flotante o lista visual de ofertas.
 - Icono de aplicación de RUTA CLARA AI separado del muñeco flotante, visible en el lanzador y en la APK.
 - Mensaje de activación: “RUTA CLARA AI activado. Estoy listo para analizar tus viajes”.
 
 ## Evidencia del código revisado en esta revisión
+- La interfaz flotante solicitada es exclusivamente el círculo pequeño; cualquier referencia anterior a un panel/lista flotante queda descartada.
 - Existe un servicio Android de accesibilidad y un servicio de ventana flotante.
 - El flotante utiliza el recurso `ruta_clara_mascot.webp`.
 - Se añadió deduplicación de eventos de pantalla idénticos para evitar repetir análisis cuando Android emite cambios redundantes.
@@ -23,7 +26,7 @@
 
 ## Pendiente de implementación y validación
 - El lector todavía debe separar de forma fiable varias tarjetas de oferta, ordenarlas verticalmente y mantener una cola con datos independientes.
-- El panel flotante debe mostrar el cuadro/lista de ofertas y el estado de cada una.
+- Mantener la interfaz flotante limitada al círculo pequeño; no agregar panel, cuadro ni lista de ofertas.
 - La voz debe anunciar decisiones sin bloquear el procesamiento de las siguientes ofertas.
 - No se debe habilitar aceptación automática por lotes: primero debe verificarse la identidad y vigencia de cada oferta y la compatibilidad de la plataforma.
 - Probar el icono generado, la mascota flotante, lectura real de ofertas, cálculos, velocidad, consumo de batería y permisos en el Motorola del usuario.
