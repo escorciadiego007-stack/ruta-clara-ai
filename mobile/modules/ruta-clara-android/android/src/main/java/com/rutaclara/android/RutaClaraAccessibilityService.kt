@@ -206,6 +206,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
         when {
           screenFareCount == 1 && screenDistanceCount >= 1 -> {
             evaluateOfferCard(pkg, screenText)
+            saveSingleOfferQueue()
             prefs.edit().putInt("last_visible_offer_count", 1).apply()
           }
           screenFareCount > 1 -> {
@@ -243,10 +244,6 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       try { collectOfferCardTexts(node.getChild(i), out, depth + 1) } catch (_: Exception) { }
     }
   }
-
-  private val queueKeys = listOf("last_offer_signature", "last_offer_recommendation", "last_offer_reason",
-    "last_offer_fare", "last_offer_km", "last_offer_trip_km", "last_offer_pickup_km", "last_offer_minutes",
-    "last_offer_per_km", "last_offer_net", "last_offer_suggested_amount", "last_offer_package", "last_offer_analyzed_at")
 
   private fun captureCurrentOffer(): JSONObject {
     val item = JSONObject()
@@ -323,6 +320,8 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       .putLong("last_offer_per_km", 0L)
       .putLong("last_offer_net", 0L)
       .putLong("last_offer_suggested_amount", 0L)
+      .putString("last_offer_queue_json", "[]")
+      .putInt("last_offer_queue_count", 0)
       .putString("last_offer_package", pkg)
       .putLong("last_offer_analyzed_at", 0L)
       .putString("last_offer_queue_json", "[]")
