@@ -156,15 +156,18 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val root = rootInActiveWindow ?: event.source ?: return
     if (root.packageName?.toString() != pkg) return
 
-    // Cada cambio de pantalla invalida el análisis anterior antes de leer la oferta actual.
-    // Así un botón de una pantalla nueva nunca reutiliza una recomendación vieja.
-    prefs.edit().putLong("last_offer_analyzed_at", 0L).apply()
-
+    // Captura compacta y deduplicación: las apps de viajes emiten muchos eventos
+    // idénticos mientras una oferta permanece visible. No repetimos cálculos ni voz.
     val text = StringBuilder()
     collectVisibleText(root, text, 0)
     val captured = text.toString().trim().take(7000)
     if (captured.isBlank()) return
+    val screenHash = pkg + "|" + captured.hashCode()
+    if (prefs.getString("last_processed_screen_hash", "") == screenHash) return
 
+    // Invalida la recomendación anterior solo cuando la pantalla realmente cambió.
+    prefs.edit().putLong("last_offer_analyzed_at", 0L)
+      .putString("last_processed_screen_hash", screenHash).apply()
     prefs.edit().putString("lastScreenPackage", pkg).putString("lastScreenText", captured)
       .putLong("lastScreenAt", System.currentTimeMillis()).apply()
     sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))

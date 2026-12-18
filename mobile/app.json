@@ -4,10 +4,12 @@
     "slug": "ruta-clara-ai",
     "version": "1.0.4",
     "orientation": "portrait",
+    "icon": "./assets/ruta-clara-icon.png",
     "scheme": "rutaclara",
     "userInterfaceStyle": "dark",
     "android": {
       "package": "com.rutaclara.ai",
+      "adaptiveIcon": { "foregroundImage": "./assets/ruta-clara-icon.png", "backgroundColor": "#071426" },
       "versionCode": 5,
       "permissions": ["POST_NOTIFICATIONS", "SYSTEM_ALERT_WINDOW", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"]
     },

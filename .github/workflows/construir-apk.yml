@@ -45,6 +45,12 @@ jobs:
           else
             echo "No se encontró el archivo Foojay; se continúa con la configuración normal."
           fi
+      - name: Preparar icono oficial de RUTA CLARA AI
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y imagemagick
+          mkdir -p assets
+          convert -background none assets/ruta-clara-icon.svg -resize 1024x1024 assets/ruta-clara-icon.png
       - name: Generar proyecto Android
         run: npx expo prebuild --platform android --non-interactive
       - name: Compilar APK de prueba
