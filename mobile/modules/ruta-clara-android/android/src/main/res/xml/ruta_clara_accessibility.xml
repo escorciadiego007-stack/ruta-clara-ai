@@ -6,4 +6,5 @@
     android:notificationTimeout="250"
     android:packageNames="com.ubercab.driver,com.didiglobal.driver,sinet.startup.inDriver"
     android:canRetrieveWindowContent="true"
+    android:canTakeScreenshot="true"
     android:canRequestFilterKeyEvents="false" />
