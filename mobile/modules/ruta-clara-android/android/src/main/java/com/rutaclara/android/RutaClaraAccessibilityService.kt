@@ -5,10 +5,20 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.graphics.Bitmap
+import android.graphics.ColorSpace
+import android.hardware.display.DisplayManager
+import android.os.Handler
+import android.os.Looper
+import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import java.text.Normalizer
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -20,6 +30,9 @@ import kotlin.math.max
 class RutaClaraAccessibilityService : AccessibilityService() {
   private val supportedPackages = setOf("com.ubercab.driver", "com.didiglobal.driver", "sinet.startup.inDriver")
   private val prefs by lazy { getSharedPreferences("ruta_clara_notifications", MODE_PRIVATE) }
+  private val visualHandler = Handler(Looper.getMainLooper())
+  private val ocrInFlight = AtomicBoolean(false)
+  private val textRecognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
 
   companion object {
     @Volatile private var activeService: RutaClaraAccessibilityService? = null
@@ -172,6 +185,76 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       .putLong("lastScreenAt", System.currentTimeMillis()).apply()
     sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
     evaluateOfferAndAct(pkg, captured)
+
+    // El mapa de inDrive dibuja etiquetas que no siempre aparecen en el árbol
+    // de accesibilidad. Solo en inDrive hacemos una captura visual puntual y OCR
+    // local; no transmitimos la pantalla ni bloqueamos el hilo de eventos.
+    if (pkg == "sinet.startup.inDriver") {
+      requestVisualRead(root.windowId, pkg, captured, screenHash)
+    }
+  }
+
+  private fun requestVisualRead(windowId: Int, pkg: String, accessibilityText: String, screenHash: String) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !ocrInFlight.compareAndSet(false, true)) return
+    visualHandler.postDelayed({
+      try {
+        val callback = object : TakeScreenshotCallback() {
+          override fun onSuccess(screenshot: ScreenshotResult) {
+            var bitmap: Bitmap? = null
+            try {
+              val hardware = screenshot.hardwareBuffer
+              val wrapped = Bitmap.wrapHardwareBuffer(
+                hardware,
+                screenshot.colorSpace ?: ColorSpace.get(ColorSpace.Named.SRGB)
+              )
+              bitmap = wrapped?.copy(Bitmap.Config.ARGB_8888, false)
+              hardware.close()
+            } catch (_: Exception) {
+              bitmap = null
+            }
+            val frame = bitmap
+            if (frame == null) {
+              ocrInFlight.set(false)
+              return
+            }
+            textRecognizer.process(InputImage.fromBitmap(frame, 0))
+              .addOnSuccessListener { visionText ->
+                val visualLines = visionText.textBlocks
+                  .flatMap { it.lines }
+                  .sortedWith(compareBy({ it.boundingBox?.top ?: 0 }, { it.boundingBox?.left ?: 0 }))
+                  .map { it.text.trim() }
+                  .filter { it.isNotBlank() }
+                val visualText = visualLines.joinToString(" · ")
+                val stillCurrent = prefs.getString("last_processed_screen_hash", "") == screenHash &&
+                  prefs.getString("lastScreenPackage", "") == pkg &&
+                  prefs.getBoolean("copilot_active", false) &&
+                  !prefs.getBoolean("copilot_paused", false)
+                if (visualText.isNotBlank() && stillCurrent) {
+                  prefs.edit().putString("lastVisualText", visualText.take(7000))
+                    .putLong("lastVisualAt", System.currentTimeMillis()).apply()
+                  evaluateOfferAndAct(pkg, accessibilityText + " · " + visualText)
+                  sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
+                }
+              }
+              .addOnCompleteListener {
+                frame.recycle()
+                ocrInFlight.set(false)
+              }
+          }
+
+          override fun onFailure(errorCode: Int) {
+            ocrInFlight.set(false)
+          }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+          takeScreenshotOfWindow(windowId, mainExecutor, callback)
+        } else {
+          takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, callback)
+        }
+      } catch (_: Exception) {
+        ocrInFlight.set(false)
+      }
+    }, 250L)
   }
 
   /**
