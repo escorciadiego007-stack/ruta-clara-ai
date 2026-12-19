@@ -78,6 +78,48 @@ class OfferPriorityPolicyTest {
     assertEquals(null, OfferPriorityPolicy.selectSingleOffer(prioritized) { false })
   }
 
+
+  @Test
+  fun `solo procesa ofertas nuevas cuando el listado crece`() {
+    val selector = IncrementalOfferSelector()
+    val firstBatch = selector.nextCandidates(
+      listOf(
+        ListedOfferCandidate(1, "offer-1", 0.2, DistanceStatus.VERIFIED),
+        ListedOfferCandidate(2, "offer-2", 0.5, DistanceStatus.VERIFIED)
+      )
+    )
+    val secondBatch = selector.nextCandidates(
+      listOf(
+        ListedOfferCandidate(1, "offer-1", 0.2, DistanceStatus.VERIFIED),
+        ListedOfferCandidate(2, "offer-2", 0.5, DistanceStatus.VERIFIED),
+        ListedOfferCandidate(3, "offer-3", 0.8, DistanceStatus.VERIFIED),
+        ListedOfferCandidate(4, "offer-4", 1.1, DistanceStatus.VERIFIED)
+      )
+    )
+
+    assertEquals(listOf("offer-1", "offer-2"), firstBatch.map { it.offerKey })
+    assertEquals(listOf("offer-3", "offer-4"), secondBatch.map { it.offerKey })
+  }
+
+  @Test
+  fun `no inicia otra oferta mientras gestiona una seleccionada`() {
+    val selector = IncrementalOfferSelector()
+    val candidates = selector.nextCandidates(
+      listOf(ListedOfferCandidate(1, "offer-1", 0.2, DistanceStatus.VERIFIED))
+    )
+
+    assertTrue(selector.select(candidates.first()))
+    assertTrue(selector.isManagingOffer())
+    assertTrue(selector.nextCandidates(
+      listOf(ListedOfferCandidate(2, "offer-2", 0.5, DistanceStatus.VERIFIED))
+    ).isEmpty())
+
+    selector.finishSelectedOffer()
+    assertEquals(listOf("offer-2"), selector.nextCandidates(
+      listOf(ListedOfferCandidate(2, "offer-2", 0.5, DistanceStatus.VERIFIED))
+    ).map { it.offerKey })
+  }
+
   @Test
   fun `distancia no verificada permanece para revision y no cambia ranking`() {
     val result = OfferPriorityPolicy.prioritize(
