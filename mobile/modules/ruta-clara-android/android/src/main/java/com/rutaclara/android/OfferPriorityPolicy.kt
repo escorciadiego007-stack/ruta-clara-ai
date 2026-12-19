@@ -65,3 +65,50 @@ object OfferPriorityPolicy {
     .sortedBy { it.position }
     .firstOrNull(isEligibleUnderDriverSettings)
 }
+
+/**
+ * Procesador incremental para listados que se actualizan continuamente.
+ * Solo entrega ofertas nuevas/cambiadas al evaluador; no vuelve a recorrer
+ * ofertas ya examinadas en cada evento de accesibilidad.
+ */
+class IncrementalOfferSelector {
+  private val evaluatedKeys = mutableSetOf<String>()
+  private var selectedKey: String? = null
+
+  /**
+   * Registra un lote observado y devuelve candidatos nuevos ordenados.
+   * Cuando ya hay una oferta seleccionada, no inicia otra selección hasta
+   * que el llamador confirme que terminó/canceló la gestión de esa oferta.
+   */
+  fun nextCandidates(snapshot: List<ListedOfferCandidate>): List<ListedOfferCandidate> {
+    if (selectedKey != null) return emptyList()
+    return snapshot
+      .asSequence()
+      .filter { it.position > 0 && it.offerKey.isNotBlank() }
+      .sortedBy { it.position }
+      .filter { evaluatedKeys.add(it.offerKey) }
+      .toList()
+  }
+
+  fun select(candidate: ListedOfferCandidate): Boolean {
+    if (selectedKey != null || candidate.offerKey.isBlank()) return false
+    selectedKey = candidate.offerKey
+    return true
+  }
+
+  fun finishSelectedOffer() {
+    selectedKey = null
+  }
+
+  fun invalidate(offerKey: String) {
+    evaluatedKeys.remove(offerKey)
+    if (selectedKey == offerKey) selectedKey = null
+  }
+
+  fun resetForNewScreen() {
+    evaluatedKeys.clear()
+    selectedKey = null
+  }
+
+  fun isManagingOffer(): Boolean = selectedKey != null
+}
