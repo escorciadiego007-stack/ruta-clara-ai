@@ -102,6 +102,23 @@ class OfferPriorityPolicyTest {
   }
 
   @Test
+  fun `reprocesa una oferta cuando cambia su contenido aunque conserve identidad`() {
+    val selector = IncrementalOfferSelector()
+    val original = ListedOfferCandidate(
+      1, "stable-offer-id", 0.4, DistanceStatus.VERIFIED, "fare-18000-trip-5km"
+    )
+    val changed = original.copy(contentFingerprint = "fare-22000-trip-6km")
+
+    assertEquals(1, selector.nextCandidates(listOf(original)).size)
+    assertTrue(selector.nextCandidates(listOf(original)).isEmpty())
+
+    val modifiedBatch = selector.nextCandidates(listOf(changed))
+    assertEquals(1, modifiedBatch.size)
+    assertEquals("stable-offer-id", modifiedBatch.single().offerKey)
+    assertEquals("fare-22000-trip-6km", modifiedBatch.single().contentFingerprint)
+  }
+
+  @Test
   fun `no inicia otra oferta mientras gestiona una seleccionada`() {
     val selector = IncrementalOfferSelector()
     val candidates = selector.nextCandidates(
