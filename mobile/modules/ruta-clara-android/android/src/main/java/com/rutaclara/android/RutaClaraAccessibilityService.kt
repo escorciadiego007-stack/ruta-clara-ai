@@ -198,7 +198,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !ocrInFlight.compareAndSet(false, true)) return
     visualHandler.postDelayed({
       try {
-        val callback = object : TakeScreenshotCallback() {
+        val callback = object : TakeScreenshotCallback {
           override fun onSuccess(screenshot: ScreenshotResult) {
             var bitmap: Bitmap? = null
             try {
