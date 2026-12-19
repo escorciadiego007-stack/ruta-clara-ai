@@ -310,7 +310,9 @@ class RutaClaraAccessibilityService : AccessibilityService() {
   private fun evaluateOfferQueue(pkg: String, cards: List<Pair<Int, String>>) {
     // Identidad por contenido normalizado: no contar dos veces la misma tarjeta
     // solo porque Android la exponga desde distintos nodos/posiciones del árbol.
-    val unique = cards.sortedBy { it.first }.distinctBy { clean(it.second) }
+    // collectOfferCardTexts ya elimina el mismo nodo/tarjeta repetido en el mismo borde superior.
+    // No deduplicar por texto: dos ofertas reales pueden tener exactamente los mismos datos.
+    val unique = cards.sortedBy { it.first }
     val queue = JSONArray()
     val seen = mutableSetOf<String>()
     for ((position, cardText) in unique) {
