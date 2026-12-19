@@ -11,3 +11,8 @@ android {
     versionName "1.0.0"
   }
 }
+
+dependencies {
+  // OCR latino integrado: disponible sin esperar una descarga inicial del modelo.
+  implementation 'com.google.mlkit:text-recognition:16.0.1'
+}
