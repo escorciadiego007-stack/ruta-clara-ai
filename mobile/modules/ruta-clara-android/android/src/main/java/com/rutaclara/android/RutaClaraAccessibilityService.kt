@@ -181,7 +181,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       listScreen -> ScreenMode.LIST_MODE
       else -> ScreenMode.UNKNOWN_MODE
     }
-    val offerKey = if (detailScreen) pkg + "|" + normalizedScreen.hashCode() else null
+    val offerKey = if (detailScreen) OfferIdentity.fromVisibleContent(pkg, captured) else null
     stateMachine.onScreenDetected(
       mode = mode,
       screenKey = screenHash,
