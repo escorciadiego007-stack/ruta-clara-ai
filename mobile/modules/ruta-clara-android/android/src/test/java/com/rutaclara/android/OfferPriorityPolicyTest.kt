@@ -50,6 +50,35 @@ class OfferPriorityPolicyTest {
   }
 
   @Test
+  fun `selecciona una sola oferta elegible en prioridad vertical`() {
+    val prioritized = OfferPriorityPolicy.prioritize(
+      listOf(
+        ListedOfferCandidate(1, "first", 0.2, DistanceStatus.VERIFIED),
+        ListedOfferCandidate(2, "second", 0.5, DistanceStatus.VERIFIED),
+        ListedOfferCandidate(3, "third", 0.8, DistanceStatus.VERIFIED)
+      ),
+      setOf(1, 2, 3)
+    )
+
+    val selected = OfferPriorityPolicy.selectSingleOffer(prioritized) {
+      it.offerKey == "second" || it.offerKey == "third"
+    }
+
+    assertEquals("second", selected?.offerKey)
+    assertEquals(2, selected?.position)
+  }
+
+  @Test
+  fun `si ninguna oferta cumple Mi ruta no selecciona ninguna`() {
+    val prioritized = OfferPriorityPolicy.prioritize(
+      listOf(ListedOfferCandidate(1, "first", 0.2, DistanceStatus.VERIFIED)),
+      setOf(1)
+    )
+
+    assertEquals(null, OfferPriorityPolicy.selectSingleOffer(prioritized) { false })
+  }
+
+  @Test
   fun `distancia no verificada permanece para revision y no cambia ranking`() {
     val result = OfferPriorityPolicy.prioritize(
       listOf(
