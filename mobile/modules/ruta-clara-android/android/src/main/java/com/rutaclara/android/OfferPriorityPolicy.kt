@@ -11,7 +11,9 @@ data class ListedOfferCandidate(
   val position: Int,
   val offerKey: String,
   val pickupKm: Double?,
-  val pickupStatus: DistanceStatus
+  val pickupStatus: DistanceStatus,
+  /** Firma del contenido visible de la tarjeta; cambia si cambia tarifa/ruta. */
+  val contentFingerprint: String = ""
 )
 
 data class PrioritizedOffer(
@@ -72,8 +74,16 @@ object OfferPriorityPolicy {
  * ofertas ya examinadas en cada evento de accesibilidad.
  */
 class IncrementalOfferSelector {
-  private val evaluatedKeys = mutableSetOf<String>()
+  private val evaluatedFingerprints = mutableMapOf<String, String>()
   private var selectedKey: String? = null
+
+  private fun fingerprint(candidate: ListedOfferCandidate): String =
+    listOf(
+      candidate.position.toString(),
+      candidate.pickupKm?.toString() ?: "?",
+      candidate.pickupStatus.name,
+      candidate.contentFingerprint
+    ).joinToString("|")
 
   /**
    * Registra un lote observado y devuelve candidatos nuevos ordenados.
@@ -86,7 +96,15 @@ class IncrementalOfferSelector {
       .asSequence()
       .filter { it.position > 0 && it.offerKey.isNotBlank() }
       .sortedBy { it.position }
-      .filter { evaluatedKeys.add(it.offerKey) }
+      .filter { candidate ->
+        val currentFingerprint = fingerprint(candidate)
+        if (evaluatedFingerprints[candidate.offerKey] == currentFingerprint) {
+          false
+        } else {
+          evaluatedFingerprints[candidate.offerKey] = currentFingerprint
+          true
+        }
+      }
       .toList()
   }
 
@@ -101,12 +119,12 @@ class IncrementalOfferSelector {
   }
 
   fun invalidate(offerKey: String) {
-    evaluatedKeys.remove(offerKey)
+    evaluatedFingerprints.remove(offerKey)
     if (selectedKey == offerKey) selectedKey = null
   }
 
   fun resetForNewScreen() {
-    evaluatedKeys.clear()
+    evaluatedFingerprints.clear()
     selectedKey = null
   }
 
