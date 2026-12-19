@@ -192,7 +192,10 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     // Si hay varias tarifas visibles en una misma pantalla, no asociamos por error
     // los kilómetros de una oferta con el precio de otra. Bloqueamos acciones hasta
     // disponer de una tarjeta individual identificable.
-    if (distinctFares.size > 1 || (!isInDriveDetail && fareMatches.size > 1)) {
+    // En el detalle de inDrive, los botones de contraoferta (p. ej. $7.600 y $8.200)
+    // aparecen junto al precio solicitado. No son ofertas distintas: usar la primera
+    // tarifa del detalle y reservar el bloqueo por múltiples tarifas para la lista.
+    if (!isInDriveDetail && (distinctFares.size > 1 || fareMatches.size > 1)) {
       prefs.edit()
         .putInt("visible_multi_offer_count", distinctFares.size.coerceAtLeast(fareMatches.size))
         .putLong("visible_multi_offer_at", System.currentTimeMillis())
@@ -256,7 +259,18 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     }.maxOrNull()
     val maxPickupKm = prefs.getFloat("auto_max_pickup_distance_km", 50f).toDouble().coerceAtLeast(0.0)
     val minuteMatches = Regex("([0-9]{1,3})\\s*(?:min|minutos?)", RegexOption.IGNORE_CASE).findAll(text).toList()
-    val minutes = if (minuteMatches.size == 1) minuteMatches[0].groupValues[1].toIntOrNull() ?: 0 else 0
+    // Puede haber dos tiempos visibles: recogida y viaje. Asociar el tiempo más
+    // cercano al texto de la distancia de ruta, no asumir que solo existe un tiempo.
+    val routeDistanceMatch = routeMatches.singleOrNull { match ->
+      val value = match.groupValues[1].replace(",", ".").toDoubleOrNull() ?: return@singleOrNull false
+      val unit = match.groupValues[2].lowercase(Locale.ROOT)
+      val kmValue = if (unit.startsWith("metro")) value / 1000.0 else value
+      kmValue > 0.0 && kmValue <= 300.0 && kmValue == km
+    }
+    val minutes = if (routeDistanceMatch != null && minuteMatches.isNotEmpty()) {
+      minuteMatches.minByOrNull { kotlin.math.abs(it.range.first - routeDistanceMatch.range.first) }
+        ?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    } else 0
     val minimumPerKm = prefs.getFloat("auto_minimum_per_km", 2500f).toDouble()
     val targetPerHour = prefs.getFloat("auto_target_per_hour", 18000f).toDouble()
     val grossPerKm = fare / km
