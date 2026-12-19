@@ -300,7 +300,10 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val signature = item.optString("last_offer_signature")
     val array = JSONArray()
     if (signature.isNotBlank()) array.put(item)
-    prefs.edit().putString("last_offer_queue_json", array.toString()).putInt("last_offer_queue_count", array.length()).apply()
+    prefs.edit().putString("last_offer_queue_json", array.toString())
+      .putInt("last_offer_queue_count", array.length())
+      .putInt("selected_offer_index", if (signature.isNotBlank()) 0 else -1)
+      .putString("selected_offer_signature", signature).apply()
   }
 
   /** Evalúa cada tarjeta aislada, ordenada por su posición vertical, y deduplica por firma estable. */
@@ -345,6 +348,8 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       .putLong("last_offer_suggested_amount", 0L)
       .putString("last_offer_queue_json", "[]")
       .putInt("last_offer_queue_count", 0)
+      .putInt("selected_offer_index", -1)
+      .putString("selected_offer_signature", "")
       .putString("last_offer_package", pkg)
       .putLong("last_offer_analyzed_at", 0L)
       .apply()
@@ -362,6 +367,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       .putInt("last_offer_minutes", 0).putLong("last_offer_per_km", 0L)
       .putLong("last_offer_net", 0L).putLong("last_offer_suggested_amount", 0L)
       .putString("last_offer_queue_json", "[]").putInt("last_offer_queue_count", 0)
+      .putInt("selected_offer_index", -1).putString("selected_offer_signature", "")
       .putString("last_offer_package", pkg)
       .putLong("last_offer_analyzed_at", System.currentTimeMillis()).apply()
   }
