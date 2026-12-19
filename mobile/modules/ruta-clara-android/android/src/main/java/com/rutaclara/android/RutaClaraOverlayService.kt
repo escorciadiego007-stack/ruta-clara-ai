@@ -190,52 +190,10 @@ class RutaClaraOverlayService : Service() {
     val active=prefs.getBoolean("copilot_active",false); val paused=prefs.getBoolean("copilot_paused",false)
     val analyzedAt=prefs.getLong("last_offer_analyzed_at",0L)
     val offerIsFresh=analyzedAt>0L && System.currentTimeMillis()-analyzedAt<=30000L
-    statusView?.text=when { !active -> "●  DESACTIVADO"; paused -> "●  EN PAUSA"; offerIsFresh -> "●  OFERTA DETECTADA"; else -> "●  ESPERANDO OFERTA" }
-    statusView?.setTextColor(if(paused || !offerIsFresh) Color.rgb(255,194,76) else Color.rgb(102,239,190))
-    val decision=if(offerIsFresh) prefs.getString("last_offer_recommendation","") ?: "" else ""
-    recommendationView?.text=when {
-      paused -> "Estoy en pausa"; decision=="ACEPTAR" -> "✓  CARRERA RENTABLE"
-      decision=="RECHAZAR" -> "⚠  NO ES RENTABLE"; decision=="REVISAR" -> "◇  ESPERAR / CONFIRMAR"
-      else -> "ESPERANDO UNA OFERTA"
-    }
-    val fare=if(offerIsFresh) prefs.getLong("last_offer_fare",0L) else 0L
-    val totalKm=if(offerIsFresh) prefs.getFloat("last_offer_km",0f).toDouble() else 0.0
-    val tripKm=if(offerIsFresh) prefs.getFloat("last_offer_trip_km",0f).toDouble() else 0.0
-    val pickupKm=if(offerIsFresh) prefs.getFloat("last_offer_pickup_km",-1f).toDouble() else -1.0
-    val minutes=prefs.getInt("last_offer_minutes",0); val perKm=prefs.getLong("last_offer_per_km",0L)
-    val net=prefs.getLong("last_offer_net",0L)
-    val reason=if(offerIsFresh) prefs.getString("last_offer_reason","") ?: "" else ""
-    detailView?.text=when {
-      paused -> "Lectura detenida. Toca REANUDAR cuando quieras continuar."
-      !offerIsFresh -> "Esperando una oferta visible de inDrive. Revisa que el permiso de accesibilidad esté activo."
-      fare>0L && totalKm<=0.0 -> "Precio detectado: COP "+fare+
-        (if(pickupKm>=0) "\nRecogida: "+String.format(Locale("es","CO"),"%.2f",pickupKm)+" km" else "")+
-        "\n"+reason
-      fare>0L && totalKm>0.0 -> "Pago: COP "+fare+
-        (if(pickupKm>=0) "\nRecogida: "+String.format(Locale("es","CO"),"%.2f",pickupKm)+" km" else "")+
-        (if(tripKm>0) "\nRecorrido: "+String.format(Locale("es","CO"),"%.1f",tripKm)+" km" else "")+
-        "\nDistancia total: "+String.format(Locale("es","CO"),"%.2f",totalKm)+" km"+
-        (if(minutes>0) "  •  "+minutes+" min" else "")+
-        "\nPago por km total: COP "+perKm+"\nNeto estimado: COP "+net+
-        (if(reason.isNotBlank()) "\n"+reason else "")
-      else -> "No pude separar con seguridad una oferta. ESPERAR / CONFIRMAR."
-    }
-    val queueCount = prefs.getInt("last_offer_queue_count", 0)
     if (offerIsFresh && queueCount > 1) {
-      val queue = try { JSONArray(prefs.getString("last_offer_queue_json", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
-      val summary = StringBuilder("\n\nCOLA DE OFERTAS · orden de arriba hacia abajo")
-      for (i in 0 until minOf(queue.length(), 8)) {
-        val item = queue.optJSONObject(i) ?: continue
-        val itemFare = item.optLong("last_offer_fare", 0L)
-        val itemKm = item.optDouble("last_offer_km", 0.0)
-        val itemDecision = item.optString("last_offer_recommendation", "REVISAR")
-        summary.append("\n").append(i + 1).append(". COP ").append(itemFare)
-        if (itemKm > 0.0) summary.append(" · ").append(String.format(Locale("es", "CO"), "%.1f", itemKm)).append(" km")
-        else summary.append(" · distancia por confirmar")
-        summary.append(" · ").append(itemDecision)
-      }
-      if (queue.length() > 8) summary.append("\n… y ").append(queue.length() - 8).append(" más")
-      detailView?.text = (detailView?.text?.toString() ?: "") + summary.toString()
+      detailView?.text = (detailView?.text?.toString() ?: "") +
+        "\n\nLas otras " + (queueCount - 1) + " carreras están separadas en la cola. " +
+        "Estoy mostrando únicamente el análisis de la primera carrera."
     }
     announceOfferIfNeeded(decision,fare,totalKm,perKm)
   }
