@@ -50,4 +50,18 @@ object OfferPriorityPolicy {
       }
       .toList()
   }
+
+  /**
+   * Selecciona UNA sola oferta para actuar. El evaluador aplica las reglas
+   * completas de Mi ruta (recogida + recorrido, tarifa/km y límites).
+   * Entre las ofertas elegibles gana la primera según el orden vertical.
+   * No se ejecutan acciones simultáneas sobre las demás.
+   */
+  fun selectSingleOffer(
+    prioritized: List<PrioritizedOffer>,
+    isEligibleUnderDriverSettings: (PrioritizedOffer) -> Boolean
+  ): PrioritizedOffer? = prioritized
+    .asSequence()
+    .sortedBy { it.position }
+    .firstOrNull(isEligibleUnderDriverSettings)
 }
