@@ -5,10 +5,14 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.graphics.Rect
+import org.json.JSONArray
+import org.json.JSONObject
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import java.text.Normalizer
 import java.util.Locale
+import java.security.MessageDigest
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -39,6 +43,9 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     }
   }
 
+  private fun fingerprint(value: String): String = MessageDigest.getInstance("SHA-256")
+    .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+
   private fun clean(value: String): String = Normalizer.normalize(
     value.lowercase(Locale("es", "CO")).trim(), Normalizer.Form.NFD
   ).replace(Regex("\\p{Mn}+"), "").replace(Regex("\\s+"), " ")
@@ -54,6 +61,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
   /** Acciones estrictas: solo controles visibles, únicos y con etiqueta reconocida. */
   private fun performVisibleAction(action: String, value: String?): Boolean {
     val root = activeRoot() ?: return false
+    if (prefs.getInt("last_offer_queue_count", 0) > 1) return false
     val analyzedAt = prefs.getLong("last_offer_analyzed_at", 0L)
     if (analyzedAt <= 0L || System.currentTimeMillis() - analyzedAt > 30000L) return false
     val pkg = root.packageName?.toString() ?: return false
@@ -171,7 +179,8 @@ class RutaClaraAccessibilityService : AccessibilityService() {
 
     // Cada cambio de pantalla invalida el análisis anterior antes de leer la oferta actual.
     // Así un botón de una pantalla nueva nunca reutiliza una recomendación vieja.
-    prefs.edit().putLong("last_offer_analyzed_at", 0L).apply()
+    prefs.edit().putLong("last_offer_analyzed_at", 0L)
+      .putString("last_offer_queue_json", "[]").putInt("last_offer_queue_count", 0).apply()
 
     val text = StringBuilder()
     collectVisibleText(root, text, 0)
@@ -181,15 +190,18 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     prefs.edit().putString("lastScreenPackage", pkg).putString("lastScreenText", captured)
       .putLong("lastScreenAt", System.currentTimeMillis()).apply()
     sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
-    val cards = mutableListOf<String>()
+    val cards = mutableListOf<Pair<Int, String>>()
     collectOfferCardTexts(root, cards, 0)
     when {
       cards.size > 1 -> {
-        storeWaitingOffer(pkg, 0L, -1f, "Hay varias ofertas visibles. No voy a mezclar sus datos; abre una sola oferta para analizarla.")
+        evaluateOfferQueue(pkg, cards)
         prefs.edit().putInt("last_visible_offer_count", cards.size).apply()
       }
       cards.size == 1 -> {
-        evaluateOfferCard(pkg, cards.single())
+        prefs.edit().putString("current_offer_candidate_hash", fingerprint(clean(cards.single().second)))
+          .putInt("current_offer_candidate_position", cards.single().first).apply()
+        evaluateOfferCard(pkg, cards.single().second)
+        saveSingleOfferQueue()
         prefs.edit().putInt("last_visible_offer_count", 1).apply()
       }
       else -> {
@@ -201,7 +213,9 @@ class RutaClaraAccessibilityService : AccessibilityService() {
         val screenDistanceCount = offerDistanceRegex.findAll(screenText).count()
         when {
           screenFareCount == 1 && screenDistanceCount >= 1 -> {
+            prefs.edit().putString("current_offer_candidate_hash", fingerprint(clean(screenText))).putInt("current_offer_candidate_position", -1).apply()
             evaluateOfferCard(pkg, screenText)
+            saveSingleOfferQueue()
             prefs.edit().putInt("last_visible_offer_count", 1).apply()
           }
           screenFareCount > 1 -> {
@@ -220,19 +234,103 @@ class RutaClaraAccessibilityService : AccessibilityService() {
 
   private val offerFareRegex = Regex("(?:COL\\s*\\$|COP|\\$)\\s*([0-9][0-9., ]{2,})|([0-9][0-9., ]{3,})\\s*(?:COP|pesos)", RegexOption.IGNORE_CASE)
   private val offerDistanceRegex = Regex("([0-9]+(?:[.,][0-9]+)?)\\s*(km|kil[oó]metros?|m|metros?)\\b", RegexOption.IGNORE_CASE)
+  private val offerContextRegex = Regex("recogida|destino|viaje|oferta|pasajero|conductor|minutos?|\\bkm\\b", RegexOption.IGNORE_CASE)
 
-  private fun collectOfferCardTexts(node: AccessibilityNodeInfo?, out: MutableList<String>, depth: Int) {
+  private fun collectOfferCardTexts(node: AccessibilityNodeInfo?, out: MutableList<Pair<Int, String>>, depth: Int) {
     if (node == null || depth > 22 || out.size >= 30 || !node.isVisibleToUser) return
     val subtree = StringBuilder()
     collectVisibleText(node, subtree, 0)
     val candidate = subtree.toString().trim()
-    if (offerFareRegex.findAll(candidate).count() == 1 && offerDistanceRegex.containsMatchIn(candidate)) {
-      out.add(candidate)
+    if (offerFareRegex.findAll(candidate).count() == 1 &&
+      (offerDistanceRegex.containsMatchIn(candidate) || offerContextRegex.containsMatchIn(candidate))) {
+      val normalized = clean(candidate)
+      val bounds = Rect()
+      node.getBoundsInScreen(bounds)
+      // Solo eliminar la misma tarjeta repetida en el mismo punto de la jerarquía.
+      // Dos tarjetas visualmente idénticas en posiciones distintas son dos ofertas.
+      // Este criterio se mantiene para no perder ofertas repetidas legítimas.
+      if (out.none { it.first == bounds.top && clean(it.second) == normalized }) {
+        out.add(bounds.top to candidate)
+      }
       return
     }
     for (i in 0 until node.childCount) {
       try { collectOfferCardTexts(node.getChild(i), out, depth + 1) } catch (_: Exception) { }
     }
+  }
+
+  private fun captureCurrentOffer(): JSONObject {
+    val item = JSONObject()
+    item.put("last_offer_signature", prefs.getString("last_offer_signature", "") ?: "")
+    item.put("last_offer_recommendation", prefs.getString("last_offer_recommendation", "") ?: "")
+    item.put("last_offer_reason", prefs.getString("last_offer_reason", "") ?: "")
+    item.put("last_offer_fare", prefs.getLong("last_offer_fare", 0L))
+    item.put("last_offer_km", prefs.getFloat("last_offer_km", 0f).toDouble())
+    item.put("last_offer_trip_km", prefs.getFloat("last_offer_trip_km", 0f).toDouble())
+    item.put("last_offer_pickup_km", prefs.getFloat("last_offer_pickup_km", -1f).toDouble())
+    item.put("last_offer_minutes", prefs.getInt("last_offer_minutes", 0))
+    item.put("last_offer_per_km", prefs.getLong("last_offer_per_km", 0L))
+    item.put("last_offer_net", prefs.getLong("last_offer_net", 0L))
+    item.put("last_offer_suggested_amount", prefs.getLong("last_offer_suggested_amount", 0L))
+    item.put("last_offer_package", prefs.getString("last_offer_package", "") ?: "")
+    item.put("last_offer_analyzed_at", prefs.getLong("last_offer_analyzed_at", 0L))
+    return item
+  }
+
+  private fun restoreOffer(item: JSONObject) {
+    val edit = prefs.edit()
+      .putString("last_offer_signature", item.optString("last_offer_signature"))
+      .putString("last_offer_recommendation", item.optString("last_offer_recommendation"))
+      .putString("last_offer_reason", item.optString("last_offer_reason"))
+      .putLong("last_offer_fare", item.optLong("last_offer_fare"))
+      .putFloat("last_offer_km", item.optDouble("last_offer_km").toFloat())
+      .putFloat("last_offer_trip_km", item.optDouble("last_offer_trip_km").toFloat())
+      .putFloat("last_offer_pickup_km", item.optDouble("last_offer_pickup_km", -1.0).toFloat())
+      .putInt("last_offer_minutes", item.optInt("last_offer_minutes"))
+      .putLong("last_offer_per_km", item.optLong("last_offer_per_km"))
+      .putLong("last_offer_net", item.optLong("last_offer_net"))
+      .putLong("last_offer_suggested_amount", item.optLong("last_offer_suggested_amount"))
+      .putString("last_offer_package", item.optString("last_offer_package"))
+      .putLong("last_offer_analyzed_at", item.optLong("last_offer_analyzed_at"))
+    edit.apply()
+  }
+
+  private fun saveSingleOfferQueue() {
+    val item = captureCurrentOffer()
+    val signature = item.optString("last_offer_signature")
+    val array = JSONArray()
+    if (signature.isNotBlank()) array.put(item)
+    prefs.edit().putString("last_offer_queue_json", array.toString())
+      .putInt("last_offer_queue_count", array.length())
+      .putInt("selected_offer_index", if (signature.isNotBlank()) 0 else -1)
+      .putString("selected_offer_signature", signature).apply()
+  }
+
+  /** Evalúa cada tarjeta aislada, ordenada por su posición vertical, y deduplica por firma estable. */
+  private fun evaluateOfferQueue(pkg: String, cards: List<Pair<Int, String>>) {
+    // Identidad por contenido normalizado: no contar dos veces la misma tarjeta
+    // solo porque Android la exponga desde distintos nodos/posiciones del árbol.
+    // collectOfferCardTexts ya elimina el mismo nodo/tarjeta repetido en el mismo borde superior.
+    // No deduplicar por texto: dos ofertas reales pueden tener exactamente los mismos datos.
+    val unique = cards.sortedBy { it.first }
+    val queue = JSONArray()
+    val seen = mutableSetOf<String>()
+    for ((position, cardText) in unique) {
+      prefs.edit().putString("current_offer_candidate_hash", fingerprint(clean(cardText))).putInt("current_offer_candidate_position", position).apply()
+      evaluateOfferCard(pkg, cardText)
+      val item = captureCurrentOffer()
+      val signature = item.optString("last_offer_signature")
+      if (signature.isNotBlank() && seen.add(signature)) queue.put(item)
+    }
+    val selected = if (queue.length() > 0) queue.getJSONObject(0) else null
+    prefs.edit()
+      .putString("last_offer_queue_json", queue.toString())
+      .putInt("last_offer_queue_count", queue.length())
+      .putInt("selected_offer_index", if (selected != null) 0 else -1)
+      .putString("selected_offer_signature", selected?.optString("last_offer_signature").orEmpty())
+      .apply()
+    if (selected != null) restoreOffer(selected)
+    else storeWaitingOffer(pkg, 0L, -1f, "No pude separar las ofertas con seguridad. ESPERAR / CONFIRMAR.")
   }
 
   /** Limpia cualquier oferta anterior cuando la pantalla actual no contiene una oferta reconocible. */
@@ -250,6 +348,10 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       .putLong("last_offer_per_km", 0L)
       .putLong("last_offer_net", 0L)
       .putLong("last_offer_suggested_amount", 0L)
+      .putString("last_offer_queue_json", "[]")
+      .putInt("last_offer_queue_count", 0)
+      .putInt("selected_offer_index", -1)
+      .putString("selected_offer_signature", "")
       .putString("last_offer_package", pkg)
       .putLong("last_offer_analyzed_at", 0L)
       .apply()
@@ -257,13 +359,17 @@ class RutaClaraAccessibilityService : AccessibilityService() {
 
   private fun storeWaitingOffer(pkg: String, fare: Long, pickupKm: Float, reason: String) {
     // Firma estable: los eventos repetidos de la misma pantalla no deben repetir el aviso de voz.
-    val signature = "$pkg|WAIT|$fare|$pickupKm|${reason.hashCode()}"
+    val candidateHash = prefs.getString("current_offer_candidate_hash", "") ?: ""
+    val candidatePosition = prefs.getInt("current_offer_candidate_position", -1)
+    val signature = "$pkg|WAIT|$fare|$pickupKm|$candidatePosition|$candidateHash|${reason.hashCode()}"
     prefs.edit().putString("last_offer_signature", signature)
       .putString("last_offer_recommendation", "REVISAR").putString("last_offer_reason", reason)
       .putLong("last_offer_fare", fare).putFloat("last_offer_km", 0f)
       .putFloat("last_offer_trip_km", 0f).putFloat("last_offer_pickup_km", pickupKm)
       .putInt("last_offer_minutes", 0).putLong("last_offer_per_km", 0L)
       .putLong("last_offer_net", 0L).putLong("last_offer_suggested_amount", 0L)
+      .putString("last_offer_queue_json", "[]").putInt("last_offer_queue_count", 0)
+      .putInt("selected_offer_index", -1).putString("selected_offer_signature", "")
       .putString("last_offer_package", pkg)
       .putLong("last_offer_analyzed_at", System.currentTimeMillis()).apply()
   }
@@ -349,7 +455,8 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       "RECHAZAR" -> if (pickupKm != null && pickupKm > maxPickupKm) "La recogida está a %.1f km y supera tu máximo de %.1f km.".format(Locale("es", "CO"), pickupKm, maxPickupKm) else "La tarifa o la ganancia neta estimada están por debajo de tus límites."
       else -> "Faltan datos o la oferta no supera con claridad tus límites."
     }
-    val signature = "$pkg|$fare|$tripKm|$minutes|${pickupKm ?: "?"}|$decision|${reason.hashCode()}"
+    val candidatePosition = prefs.getInt("current_offer_candidate_position", -1)
+    val signature = "$pkg|$fare|$tripKm|$minutes|${pickupKm ?: "?"}|$candidatePosition|${fingerprint(clean(text))}|$decision|${reason.hashCode()}"
     val suggestedAmount = ceil(max(minimumPerKm, costPerKm + if (minutes > 0) targetPerHour * (minutes / 60.0) / totalKm else minimumPerKm) * totalKm / 1000.0).toLong() * 1000L
     prefs.edit().putString("last_offer_signature", signature)
       .putString("last_offer_recommendation", decision).putString("last_offer_reason", reason)
