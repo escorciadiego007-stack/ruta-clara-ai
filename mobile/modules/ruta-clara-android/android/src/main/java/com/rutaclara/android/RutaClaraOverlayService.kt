@@ -222,8 +222,8 @@ class RutaClaraOverlayService : Service() {
     val pickupAddress=if(offerIsFresh || fare>0L) prefs.getString("last_offer_pickup_address","").orEmpty() else ""
     val destinationAddress=if(offerIsFresh || fare>0L) prefs.getString("last_offer_destination_address","").orEmpty() else ""
     val addressSummary=buildString {
-      if(pickupAddress.isNotBlank()) append("\\nRecogida: ").append(pickupAddress)
-      if(destinationAddress.isNotBlank()) append("\\nDestino: ").append(destinationAddress)
+      if(pickupAddress.isNotBlank()) append("\nRecogida: ").append(pickupAddress)
+      if(destinationAddress.isNotBlank()) append("\nDestino: ").append(destinationAddress)
     }
     detailView?.text=if(multiOffersFresh) {
       "Detecté "+multiCount+" ofertas o tarifas visibles. No combinaré sus datos ni ejecutaré una acción hasta poder identificar cada oferta por separado."
@@ -232,7 +232,7 @@ class RutaClaraOverlayService : Service() {
         (if(minutes>0) "  •  "+minutes+" min" else "")+addressSummary+
         "\nPago por km: COP "+perKm+"\nNeto estimado: COP "+net+(if(suggested>fare) "\nPrecio sugerido: COP "+suggested else "")
     } else if(fare>0L) {
-      "Pago: COP "+fare+addressSummary+"\\nTodavía no pude verificar los kilómetros del recorrido. No voy a estimarlos por las direcciones."
+      "Pago: COP "+fare+addressSummary+"\nTodavía no pude verificar los kilómetros del recorrido. No voy a estimarlos por las direcciones."
     } else if(paused) "Lectura detenida. Toca REANUDAR cuando quieras continuar."
     else "La lectura y el análisis ocurren en segundo plano; no muestro la transcripción de pantalla."
     announceOfferIfNeeded(decision,fare,km,perKm)
