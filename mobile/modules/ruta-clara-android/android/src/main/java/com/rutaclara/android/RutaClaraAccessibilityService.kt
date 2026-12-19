@@ -169,7 +169,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     // Clasifica la pantalla y cambia la época antes de analizar. Cualquier
     // resultado asociado a una oferta/pantalla anterior queda obsoleto.
     val normalizedScreen = clean(captured)
-    val fareCount = Regex("(?:COL\\\\s*\\\\$|COP|\\\\$)\\\\s*[0-9][0-9., ]{2,}|[0-9][0-9., ]{3,}\\\\s*(?:COP|pesos)", RegexOption.IGNORE_CASE)
+    val fareCount = Regex("(?:COL\\s*\\$|COP|\\$)\\s*[0-9][0-9., ]{2,}|[0-9][0-9., ]{3,}\\s*(?:COP|pesos)", RegexOption.IGNORE_CASE)
       .findAll(captured).count()
     val detailScreen = pkg == "sinet.startup.inDriver" &&
       (normalizedScreen.contains("solicitud de viaje") || normalizedScreen.contains("detalle de viaje"))
