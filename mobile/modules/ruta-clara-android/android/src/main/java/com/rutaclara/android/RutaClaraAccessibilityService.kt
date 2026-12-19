@@ -243,14 +243,22 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val distanceRegex = Regex("([0-9]+(?:[.,][0-9]+)?)\\s*(km|kil[oó]metros?|metros?)", RegexOption.IGNORE_CASE)
     val distanceMatches = distanceRegex.findAll(text).toList()
     val hasKilometerDistance = distanceMatches.any { !it.groupValues[2].lowercase(Locale.ROOT).startsWith("metro") }
-    val pickupMatches = distanceMatches.filter { match ->
-      val prefix = clean(text.substring(max(0, match.range.first - 64), match.range.first))
-      val suffix = clean(text.substring(match.range.last + 1, minOf(text.length, match.range.last + 65)))
+    // Evalúa cada distancia dentro del tramo comprendido entre la distancia
+    // anterior y la siguiente. Así una etiqueta de "recogida" no contamina
+    // los kilómetros del recorrido que aparecen más adelante en la pantalla.
+    val pickupMatches = distanceMatches.filterIndexed { index, match ->
+      val previousEnd = if (index > 0) distanceMatches[index - 1].range.last + 1 else 0
+      val nextStart = if (index < distanceMatches.lastIndex) distanceMatches[index + 1].range.first else text.length
+      val prefix = clean(text.substring(max(previousEnd, match.range.first - 96), match.range.first))
+      val suffix = clean(text.substring(match.range.last + 1, minOf(nextStart, match.range.last + 96)))
       val numericDistance = match.groupValues[1].replace(",", ".").toDoubleOrNull() ?: -1.0
       val unit = match.groupValues[2].lowercase(Locale.ROOT)
-      prefix.trimEnd().endsWith("~") || (unit.startsWith("metro") && (numericDistance == 0.0 || hasKilometerDistance)) ||
-        Regex("recogida|hasta el conductor|distancia al conductor|para recogerte|por ti|distancia de recogida").containsMatchIn(prefix) ||
-        Regex("recogida|hasta el conductor|distancia al conductor").containsMatchIn(suffix)
+      val pickupLabel = Regex(
+        "recogida|hasta el conductor|distancia al conductor|para recogerte|por ti|distancia de recogida"
+      )
+      prefix.trimEnd().endsWith("~") ||
+        (unit.startsWith("metro") && (numericDistance == 0.0 || hasKilometerDistance)) ||
+        pickupLabel.containsMatchIn(prefix) || pickupLabel.containsMatchIn(suffix)
     }
     val routeMatches = distanceMatches.filterNot { it in pickupMatches }
     val routeValues = routeMatches.mapNotNull { match ->
