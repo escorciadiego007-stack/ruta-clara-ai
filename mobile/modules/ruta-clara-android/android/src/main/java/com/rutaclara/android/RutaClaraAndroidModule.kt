@@ -179,6 +179,7 @@ class RutaClaraAndroidModule : Module() {
       editor.putFloat("auto_other_costs_per_km", 0f)
       editor.putFloat("auto_target_per_hour", (config["targetNetPerHour"] as? Number)?.toFloat() ?: 18000f)
       editor.putFloat("auto_max_pickup_distance_km", (config["maxPickupDistanceKm"] as? Number)?.toFloat() ?: 50f)
+      editor.putInt("priority_offer_count", ((config["priorityOfferCount"] as? Number)?.toInt() ?: 3).coerceIn(1, 50))
       editor.apply()
       true
     }
