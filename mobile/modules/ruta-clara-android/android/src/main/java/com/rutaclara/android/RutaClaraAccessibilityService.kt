@@ -208,6 +208,22 @@ class RutaClaraAccessibilityService : AccessibilityService() {
   }
 
   /**
+   * Obtiene el texto de dirección asociado a una etiqueta visible de la pantalla.
+   * No inventa direcciones ni calcula kilómetros a partir de nombres de calles.
+   */
+  private fun extractAddress(text: String, labels: String): String {
+    val normalized = clean(text)
+    val label = Regex("(?:^|[·\\n])\\s*(?:$labels)\\s*[:：-]?\\s*", RegexOption.IGNORE_CASE)
+    val match = label.find(normalized) ?: return ""
+    val start = match.range.last + 1
+    val tail = normalized.substring(start)
+    val end = Regex("[·\\n]|\\b(?:recogida|destino|llegada|origen|punto de encuentro|distancia|duracion|tiempo estimado)\\b", RegexOption.IGNORE_CASE)
+      .find(tail)?.range?.first ?: tail.length
+    return tail.substring(0, end).trim().trim('-', ':', ' ').take(140)
+      .takeIf { it.length >= 5 && it.any(Char::isLetter) }.orEmpty()
+  }
+
+  /**
    * El precio se extrae solo junto a un símbolo/etiqueta de moneda.
    * Las distancias de recogida marcadas con "~" se excluyen: no son los km del viaje.
    */
@@ -239,6 +255,12 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     prefs.edit().putInt("visible_multi_offer_count", 0).apply()
     val fare = distinctFares.firstOrNull() ?: return
     if (fare !in 1000L..2000000L) return
+    val pickupAddress = extractAddress(text, "recogida|punto de recogida|origen")
+    val destinationAddress = extractAddress(text, "destino|llegada|punto de destino")
+    prefs.edit()
+      .putString("last_offer_pickup_address", pickupAddress)
+      .putString("last_offer_destination_address", destinationAddress)
+      .apply()
 
     val distanceRegex = Regex("([0-9]+(?:[.,][0-9]+)?)\\s*(km|kil[oó]metros?|metros?)", RegexOption.IGNORE_CASE)
     val distanceMatches = distanceRegex.findAll(text).toList()
