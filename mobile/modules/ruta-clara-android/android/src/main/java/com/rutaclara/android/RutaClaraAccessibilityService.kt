@@ -194,6 +194,15 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       .putString("last_processed_screen_hash", screenHash).apply()
     prefs.edit().putString("lastScreenPackage", pkg).putString("lastScreenText", captured)
       .putLong("lastScreenAt", System.currentTimeMillis()).apply()
+    if (mode == ScreenMode.UNKNOWN_MODE) {
+      prefs.edit()
+        .putString("last_offer_recommendation", "REVISAR")
+        .putString("last_offer_reason", "No pude confirmar si esta pantalla contiene una oferta individual de inDrive.")
+        .putLong("last_offer_analyzed_at", 0L)
+        .apply()
+      sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
+      return
+    }
     sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
     evaluateOfferAndAct(pkg, captured)
   }
