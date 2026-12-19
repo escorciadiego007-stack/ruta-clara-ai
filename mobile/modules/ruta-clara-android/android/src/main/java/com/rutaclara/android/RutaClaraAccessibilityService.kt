@@ -305,7 +305,9 @@ class RutaClaraAccessibilityService : AccessibilityService() {
 
   /** Evalúa cada tarjeta aislada, ordenada por su posición vertical, y deduplica por firma estable. */
   private fun evaluateOfferQueue(pkg: String, cards: List<Pair<Int, String>>) {
-    val unique = cards.sortedBy { it.first }.distinctBy { "${it.first}|${clean(it.second)}" }
+    // Identidad por contenido normalizado: no contar dos veces la misma tarjeta
+    // solo porque Android la exponga desde distintos nodos/posiciones del árbol.
+    val unique = cards.sortedBy { it.first }.distinctBy { clean(it.second) }
     val queue = JSONArray()
     val seen = mutableSetOf<String>()
     for ((position, cardText) in unique) {
@@ -315,8 +317,14 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       val signature = item.optString("last_offer_signature")
       if (signature.isNotBlank() && seen.add(signature)) queue.put(item)
     }
-    prefs.edit().putString("last_offer_queue_json", queue.toString()).putInt("last_offer_queue_count", queue.length()).apply()
-    if (queue.length() > 0) restoreOffer(queue.getJSONObject(0))
+    val selected = if (queue.length() > 0) queue.getJSONObject(0) else null
+    prefs.edit()
+      .putString("last_offer_queue_json", queue.toString())
+      .putInt("last_offer_queue_count", queue.length())
+      .putInt("selected_offer_index", if (selected != null) 0 else -1)
+      .putString("selected_offer_signature", selected?.optString("last_offer_signature").orEmpty())
+      .apply()
+    if (selected != null) restoreOffer(selected)
     else storeWaitingOffer(pkg, 0L, -1f, "No pude separar las ofertas con seguridad. ESPERAR / CONFIRMAR.")
   }
 
