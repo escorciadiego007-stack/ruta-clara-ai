@@ -324,7 +324,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
    * names are deliberately not guessed as addresses.
    */
   private fun extractAddressAfterLabels(captured: String, labels: Set<String>): String? {
-    val fragments = captured.split(" · ", "\\n").map { it.trim() }.filter { it.isNotBlank() }
+    val fragments = captured.split(" · ", "\n").map { it.trim() }.filter { it.isNotBlank() }
     for (index in fragments.indices) {
       val raw = fragments[index].trim()
       val normalized = clean(raw)
