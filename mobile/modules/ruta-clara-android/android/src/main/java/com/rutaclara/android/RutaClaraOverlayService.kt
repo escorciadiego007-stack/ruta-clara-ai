@@ -236,8 +236,9 @@ class RutaClaraOverlayService : Service() {
     detailView?.text=if(multiOffersFresh) {
       "Detecté "+multiCount+" ofertas o tarifas visibles. No combinaré sus datos ni ejecutaré una acción hasta poder identificar cada oferta por separado."
     } else if(fare>0 && km>0) {
-      "Pago: COP "+fare+"  •  "+String.format(Locale("es","CO"),"%.1f",km)+" km"+
-        (if(minutes>0) "  •  "+minutes+" min" else "")+
+      "Pago: COP "+fare+"  •  "+String.format(Locale("es","CO"),"%.1f",km)+" km totales"+
+        "\\nRecogida: "+String.format(Locale("es","CO"),"%.1f",prefs.getFloat("last_offer_pickup_km",0f))+" km · Pasajero: "+String.format(Locale("es","CO"),"%.1f",prefs.getFloat("last_offer_trip_km",km.toFloat()))+" km"+
+        (if(minutes>0) "  •  "+minutes+" min de recorrido" else "")+
         "\nPago por km: COP "+perKm+"\nNeto estimado: COP "+net+(if(suggested>fare) "\nPrecio sugerido: COP "+suggested else "")+
         addressSummary+routeSummary
     } else if(origin!=null || destination!=null) {
