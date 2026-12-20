@@ -180,10 +180,14 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       .putString("lastScreenPackage", pkg)
       .putString("lastScreenText", captured)
       .putLong("lastScreenAt", System.currentTimeMillis())
-      // Reemplazar siempre evita arrastrar direcciones de otra oferta.
+      // Reemplazar siempre evita arrastrar direcciones/rutas de otra oferta.
       .putString("last_offer_origin_address", originAddress.orEmpty())
       .putString("last_offer_destination_address", destinationAddress.orEmpty())
       .putLong("last_offer_addresses_detected_at", System.currentTimeMillis())
+      .putFloat("last_offer_route_km", 0f)
+      .putInt("last_offer_route_minutes", 0)
+      .putString("last_offer_route_status", if (!originAddress.isNullOrBlank() && !destinationAddress.isNullOrBlank()) "RESOLVING" else "")
+      .putLong("last_offer_route_resolved_at", 0L)
       .apply()
     sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
     evaluateOfferAndAct(pkg, captured)
@@ -246,7 +250,8 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       val kmValue = if (unit.startsWith("metro")) value / 1000.0 else value
       kmValue.takeIf { it > 0.0 && it <= 300.0 }
     }.distinct()
-    val routeValues = if (visibleRouteValues.isNotEmpty()) visibleRouteValues else listOfNotNull(resolvedRouteKm?.takeIf { it > 0.0 })
+    val routeValues = if (visibleRouteValues.size == 1) visibleRouteValues
+      else listOfNotNull(resolvedRouteKm?.takeIf { it > 0.0 })
     if (routeValues.size != 1) {
       if (routeMatches.isEmpty() && pickupMatches.isNotEmpty()) {
         val pickupRaw = pickupMatches.first().groupValues[1].replace(",", ".").toDoubleOrNull() ?: 0.0
@@ -313,13 +318,17 @@ class RutaClaraAccessibilityService : AccessibilityService() {
    * names are deliberately not guessed as addresses.
    */
   private fun extractAddressAfterLabels(captured: String, labels: Set<String>): String? {
-    val fragments = captured.split(" · ").map { it.trim() }.filter { it.isNotBlank() }
+    val fragments = captured.split(" · ", "\\n").map { it.trim() }.filter { it.isNotBlank() }
     for (index in fragments.indices) {
-      val fragment = clean(fragments[index]).trimEnd(':')
-      val label = labels.firstOrNull { candidate ->
-        fragment == clean(candidate) || fragment.startsWith(clean(candidate) + ":")
+      val raw = fragments[index].trim()
+      val normalized = clean(raw)
+      val matchedLabel = labels.firstOrNull { candidate ->
+        normalized == clean(candidate) ||
+          normalized.startsWith(clean(candidate) + ":") ||
+          normalized.startsWith(clean(candidate) + " ")
       } ?: continue
-      val inline = fragments[index].substringAfter(':', "").trim()
+      val labelLength = matchedLabel.length
+      val inline = if (normalized == clean(matchedLabel)) "" else raw.drop(labelLength).trim().trimStart(':', '-', ' ')
       val candidate = if (inline.isNotBlank()) inline else fragments.getOrNull(index + 1).orEmpty()
       val normalizedCandidate = clean(candidate)
       val isAnotherLabel = labels.any { normalizedCandidate == clean(it) }
