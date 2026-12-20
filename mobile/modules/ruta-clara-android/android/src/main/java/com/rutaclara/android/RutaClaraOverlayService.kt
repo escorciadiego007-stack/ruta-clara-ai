@@ -230,6 +230,7 @@ class RutaClaraOverlayService : Service() {
     val routeSummary=when(routeStatus) {
       "RESOLVED_OSRM" -> "\nRuta vial estimada desde el mapa: "+String.format(Locale("es","CO"),"%.1f",prefs.getFloat("last_offer_route_km",0f))+" km · "+prefs.getInt("last_offer_route_minutes",0)+" min"
       "ADDRESS_NOT_RESOLVED" -> "\nNo pude ubicar una de las direcciones en el mapa."
+      "ADDRESS_AMBIGUOUS" -> "\nLa dirección tiene varias coincidencias en el mapa. No elegiré una ruta al azar."
       "ROUTE_UNAVAILABLE" -> "\nNo se pudo consultar la ruta vial. No inventaré kilómetros ni tiempo."
       else -> if(origin!=null && destination!=null) "\nUbicando direcciones y calculando ruta…" else ""
     }
