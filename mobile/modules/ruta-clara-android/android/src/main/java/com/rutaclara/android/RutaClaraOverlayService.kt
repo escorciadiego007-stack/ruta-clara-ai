@@ -219,12 +219,29 @@ class RutaClaraOverlayService : Service() {
     val minutes=prefs.getInt("last_offer_minutes",0); val perKm=prefs.getLong("last_offer_per_km",0L)
     val net=prefs.getLong("last_offer_net",0L)
     val suggested=prefs.getLong("last_offer_suggested_amount",0L)
+    val addressAt=prefs.getLong("last_offer_addresses_detected_at",0L)
+    val addressesFresh=addressAt>0L && System.currentTimeMillis()-addressAt<=60000L
+    val origin=if(addressesFresh) prefs.getString("last_offer_origin_address","")?.takeIf { !it.isNullOrBlank() } else null
+    val destination=if(addressesFresh) prefs.getString("last_offer_destination_address","")?.takeIf { !it.isNullOrBlank() } else null
+    val routeStatus=prefs.getString("last_offer_route_status","") ?: ""
+    val addressSummary=if(origin!=null || destination!=null) {
+      "\nOrigen: "+(origin ?: "No detectado")+"\nDestino: "+(destination ?: "No detectado")
+    } else ""
+    val routeSummary=when(routeStatus) {
+      "RESOLVED_OSRM" -> "\nRuta vial estimada desde el mapa: "+String.format(Locale("es","CO"),"%.1f",prefs.getFloat("last_offer_route_km",0f))+" km · "+prefs.getInt("last_offer_route_minutes",0)+" min"
+      "ADDRESS_NOT_RESOLVED" -> "\nNo pude ubicar una de las direcciones en el mapa."
+      "ROUTE_UNAVAILABLE" -> "\nNo se pudo consultar la ruta vial. No inventaré kilómetros ni tiempo."
+      else -> if(origin!=null && destination!=null) "\nUbicando direcciones y calculando ruta…" else ""
+    }
     detailView?.text=if(multiOffersFresh) {
       "Detecté "+multiCount+" ofertas o tarifas visibles. No combinaré sus datos ni ejecutaré una acción hasta poder identificar cada oferta por separado."
     } else if(fare>0 && km>0) {
       "Pago: COP "+fare+"  •  "+String.format(Locale("es","CO"),"%.1f",km)+" km"+
         (if(minutes>0) "  •  "+minutes+" min" else "")+
-        "\nPago por km: COP "+perKm+"\nNeto estimado: COP "+net+(if(suggested>fare) "\nPrecio sugerido: COP "+suggested else "")
+        "\nPago por km: COP "+perKm+"\nNeto estimado: COP "+net+(if(suggested>fare) "\nPrecio sugerido: COP "+suggested else "")+
+        addressSummary+routeSummary
+    } else if(origin!=null || destination!=null) {
+      "Estoy leyendo los datos de la ruta."+addressSummary+routeSummary
     } else if(paused) "Lectura detenida. Toca REANUDAR cuando quieras continuar."
     else "La lectura y el análisis ocurren en segundo plano; no muestro la transcripción de pantalla."
     announceOfferIfNeeded(decision,fare,km,perKm)
