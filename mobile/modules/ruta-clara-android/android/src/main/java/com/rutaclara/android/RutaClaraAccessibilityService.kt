@@ -356,15 +356,13 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       try {
         @Suppress("DEPRECATION")
         val geocoder = Geocoder(this, Locale("es", "CO"))
-        @Suppress("DEPRECATION")
-        val from = geocoder.getFromLocationName(origin, 1)?.firstOrNull()
-          ?: geocoder.getFromLocationName("$origin, Atlántico, Colombia", 1)?.firstOrNull()
-        @Suppress("DEPRECATION")
-        val to = geocoder.getFromLocationName(destination, 1)?.firstOrNull()
-          ?: geocoder.getFromLocationName("$destination, Atlántico, Colombia", 1)?.firstOrNull()
+        val from = geocodeUnique(geocoder, origin)
+          ?: geocodeUnique(geocoder, "$origin, Atlántico, Colombia")
+        val to = geocodeUnique(geocoder, destination)
+          ?: geocodeUnique(geocoder, "$destination, Atlántico, Colombia")
         if (from == null || to == null) {
           if (prefs.getString("last_processed_screen_hash", "") == expectedScreenHash) {
-            prefs.edit().putString("last_offer_route_status", "ADDRESS_NOT_RESOLVED").apply()
+            prefs.edit().putString("last_offer_route_status", "ADDRESS_AMBIGUOUS").apply()
             sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
           }
           return@execute
@@ -407,6 +405,20 @@ class RutaClaraAccessibilityService : AccessibilityService() {
         }
       }
     }
+  }
+
+
+  /** Reject ambiguous geocoder matches instead of silently choosing the first place. */
+  private fun geocodeUnique(geocoder: Geocoder, query: String): android.location.Address? {
+    @Suppress("DEPRECATION")
+    val matches = geocoder.getFromLocationName(query, 3).orEmpty()
+    if (matches.size == 1) return matches.first()
+    val normalizedQuery = clean(query)
+    val exactMatches = matches.filter { result ->
+      val line = clean(result.getAddressLine(0).orEmpty())
+      line.isNotBlank() && (line.contains(normalizedQuery) || normalizedQuery.contains(line))
+    }
+    return exactMatches.singleOrNull()
   }
 
   private fun collectVisibleText(node: AccessibilityNodeInfo?, out: StringBuilder, depth: Int) {
