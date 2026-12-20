@@ -274,12 +274,15 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       }
       return
     }
-    val km = routeValues.first()
+    val tripKm = routeValues.first()
     val pickupKm = pickupMatches.mapNotNull { match ->
       val value = match.groupValues[1].replace(",", ".").toDoubleOrNull() ?: return@mapNotNull null
       val unit = match.groupValues[2].lowercase(Locale.ROOT)
       if (unit.startsWith("metro")) value / 1000.0 else value
     }.maxOrNull()
+    // La rentabilidad se calcula sobre todo lo que conduce el chofer:
+    // distancia hasta la recogida + recorrido con el pasajero.
+    val km = tripKm + (pickupKm ?: 0.0)
     val maxPickupKm = prefs.getFloat("auto_max_pickup_distance_km", 50f).toDouble().coerceAtLeast(0.0)
     val minuteMatches = Regex("([0-9]{1,3})\\s*(?:min|minutos?)", RegexOption.IGNORE_CASE).findAll(text).toList()
     val visibleMinutes = if (minuteMatches.size == 1) minuteMatches[0].groupValues[1].toIntOrNull() ?: 0 else 0
@@ -306,6 +309,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val suggestedAmount = ceil(max(minimumPerKm, if (minutes > 0) targetPerHour * (minutes / 60.0) / km else minimumPerKm) * km / 1000.0).toLong() * 1000L
     prefs.edit().putString("last_offer_signature", signature).putString("last_offer_recommendation", decision)
       .putString("last_offer_reason", reason).putLong("last_offer_fare", fare).putFloat("last_offer_km", km.toFloat())
+      .putFloat("last_offer_trip_km", tripKm.toFloat()).putFloat("last_offer_pickup_km", (pickupKm ?: 0.0).toFloat())
       .putInt("last_offer_minutes", minutes).putLong("last_offer_per_km", grossPerKm.toLong())
       .putLong("last_offer_net", net.toLong()).putLong("last_offer_suggested_amount", suggestedAmount)
       .putString("last_offer_package", pkg).putLong("last_offer_analyzed_at", System.currentTimeMillis()).apply()
