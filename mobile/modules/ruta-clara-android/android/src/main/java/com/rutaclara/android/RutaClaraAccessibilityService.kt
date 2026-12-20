@@ -168,8 +168,17 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     // Invalida la recomendación anterior solo cuando la pantalla realmente cambió.
     prefs.edit().putLong("last_offer_analyzed_at", 0L)
       .putString("last_processed_screen_hash", screenHash).apply()
-    prefs.edit().putString("lastScreenPackage", pkg).putString("lastScreenText", captured)
-      .putLong("lastScreenAt", System.currentTimeMillis()).apply()
+    val originAddress = extractAddressAfterLabels(captured, setOf("recogida", "punto de recogida", "origen", "desde"))
+    val destinationAddress = extractAddressAfterLabels(captured, setOf("destino", "punto de destino", "llegada", "hasta"))
+    prefs.edit()
+      .putString("lastScreenPackage", pkg)
+      .putString("lastScreenText", captured)
+      .putLong("lastScreenAt", System.currentTimeMillis())
+      // Reemplazar siempre evita arrastrar direcciones de otra oferta.
+      .putString("last_offer_origin_address", originAddress.orEmpty())
+      .putString("last_offer_destination_address", destinationAddress.orEmpty())
+      .putLong("last_offer_addresses_detected_at", System.currentTimeMillis())
+      .apply()
     sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
     evaluateOfferAndAct(pkg, captured)
   }
@@ -283,6 +292,29 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       .putLong("last_offer_net", net.toLong()).putLong("last_offer_suggested_amount", suggestedAmount)
       .putString("last_offer_package", pkg).putLong("last_offer_analyzed_at", System.currentTimeMillis()).apply()
     sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
+  }
+
+  /**
+   * Only extracts addresses adjacent to an explicit origin/destination label.
+   * Accessibility text is flattened using " · " separators; unlabelled place
+   * names are deliberately not guessed as addresses.
+   */
+  private fun extractAddressAfterLabels(captured: String, labels: Set<String>): String? {
+    val fragments = captured.split(" · ").map { it.trim() }.filter { it.isNotBlank() }
+    for (index in fragments.indices) {
+      val fragment = clean(fragments[index]).trimEnd(':')
+      val label = labels.firstOrNull { candidate ->
+        fragment == clean(candidate) || fragment.startsWith(clean(candidate) + ":")
+      } ?: continue
+      val inline = fragments[index].substringAfter(':', "").trim()
+      val candidate = if (inline.isNotBlank()) inline else fragments.getOrNull(index + 1).orEmpty()
+      val normalizedCandidate = clean(candidate)
+      val isAnotherLabel = labels.any { normalizedCandidate == clean(it) }
+      val looksLikeMetric = Regex("^[0-9]+(?:[.,][0-9]+)?\\s*(?:km|min|minutos?|metros?)$", RegexOption.IGNORE_CASE)
+        .containsMatchIn(candidate)
+      if (candidate.length in 5..180 && !isAnotherLabel && !looksLikeMetric) return candidate
+    }
+    return null
   }
 
   private fun collectVisibleText(node: AccessibilityNodeInfo?, out: StringBuilder, depth: Int) {
