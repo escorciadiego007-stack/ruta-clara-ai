@@ -352,10 +352,15 @@ class RutaClaraAccessibilityService : AccessibilityService() {
         val geocoder = Geocoder(this, Locale("es", "CO"))
         @Suppress("DEPRECATION")
         val from = geocoder.getFromLocationName(origin, 1)?.firstOrNull()
+          ?: geocoder.getFromLocationName("$origin, Atlántico, Colombia", 1)?.firstOrNull()
         @Suppress("DEPRECATION")
         val to = geocoder.getFromLocationName(destination, 1)?.firstOrNull()
+          ?: geocoder.getFromLocationName("$destination, Atlántico, Colombia", 1)?.firstOrNull()
         if (from == null || to == null) {
-          prefs.edit().putString("last_offer_route_status", "ADDRESS_NOT_RESOLVED").apply()
+          if (prefs.getString("last_processed_screen_hash", "") == expectedScreenHash) {
+            prefs.edit().putString("last_offer_route_status", "ADDRESS_NOT_RESOLVED").apply()
+            sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
+          }
           return@execute
         }
         val url = URL(
