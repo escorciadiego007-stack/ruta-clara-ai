@@ -5,10 +5,15 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.location.Geocoder
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import java.text.Normalizer
 import java.util.Locale
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONObject
+import java.util.concurrent.Executors
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -18,6 +23,7 @@ import kotlin.math.max
  * transcripciones al conductor ni usa clics por coordenadas.
  */
 class RutaClaraAccessibilityService : AccessibilityService() {
+  private val routeExecutor = Executors.newSingleThreadExecutor()
   private val supportedPackages = setOf("com.ubercab.driver", "com.didiglobal.driver", "sinet.startup.inDriver")
   private val prefs by lazy { getSharedPreferences("ruta_clara_notifications", MODE_PRIVATE) }
 
@@ -168,17 +174,35 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     // Invalida la recomendación anterior solo cuando la pantalla realmente cambió.
     prefs.edit().putLong("last_offer_analyzed_at", 0L)
       .putString("last_processed_screen_hash", screenHash).apply()
-    prefs.edit().putString("lastScreenPackage", pkg).putString("lastScreenText", captured)
-      .putLong("lastScreenAt", System.currentTimeMillis()).apply()
+    val originAddress = extractAddressAfterLabels(captured, setOf("recogida", "punto de recogida", "origen", "desde"))
+    val destinationAddress = extractAddressAfterLabels(captured, setOf("destino", "punto de destino", "llegada", "hasta"))
+    prefs.edit()
+      .putString("lastScreenPackage", pkg)
+      .putString("lastScreenText", captured)
+      .putLong("lastScreenAt", System.currentTimeMillis())
+      // Reemplazar siempre evita arrastrar direcciones/rutas de otra oferta.
+      .putString("last_offer_origin_address", originAddress.orEmpty())
+      .putString("last_offer_destination_address", destinationAddress.orEmpty())
+      .putLong("last_offer_addresses_detected_at", System.currentTimeMillis())
+      .putFloat("last_offer_route_km", 0f)
+      .putInt("last_offer_route_minutes", 0)
+      .putString("last_offer_route_status", if (!originAddress.isNullOrBlank() && !destinationAddress.isNullOrBlank()) "RESOLVING" else "")
+      .putLong("last_offer_route_resolved_at", 0L)
+      .apply()
     sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
     evaluateOfferAndAct(pkg, captured)
+    // Si inDrive muestra las direcciones pero no los km del recorrido, resolver
+    // coordenadas y pedir una ruta vial. La respuesta se descarta si la pantalla cambió.
+    if (!originAddress.isNullOrBlank() && !destinationAddress.isNullOrBlank()) {
+      resolveRoadRoute(pkg, captured, originAddress, destinationAddress)
+    }
   }
 
   /**
    * El precio se extrae solo junto a un símbolo/etiqueta de moneda.
    * Las distancias de recogida marcadas con "~" se excluyen: no son los km del viaje.
    */
-  private fun evaluateOfferAndAct(pkg: String, text: String) {
+  private fun evaluateOfferAndAct(pkg: String, text: String, resolvedRouteKm: Double? = null, resolvedRouteMinutes: Int? = null) {
     if (!prefs.getBoolean("copilot_active", false) || prefs.getBoolean("copilot_paused", false)) return
     val normalized = clean(text)
     val isInDriveDetail = pkg == "sinet.startup.inDriver" &&
@@ -220,12 +244,14 @@ class RutaClaraAccessibilityService : AccessibilityService() {
         Regex("recogida|hasta el conductor|distancia al conductor").containsMatchIn(suffix)
     }
     val routeMatches = distanceMatches.filterNot { it in pickupMatches }
-    val routeValues = routeMatches.mapNotNull { match ->
+    val visibleRouteValues = routeMatches.mapNotNull { match ->
       val value = match.groupValues[1].replace(",", ".").toDoubleOrNull() ?: return@mapNotNull null
       val unit = match.groupValues[2].lowercase(Locale.ROOT)
       val kmValue = if (unit.startsWith("metro")) value / 1000.0 else value
       kmValue.takeIf { it > 0.0 && it <= 300.0 }
     }.distinct()
+    val routeValues = if (visibleRouteValues.size == 1) visibleRouteValues
+      else listOfNotNull(resolvedRouteKm?.takeIf { it > 0.0 })
     if (routeValues.size != 1) {
       if (routeMatches.isEmpty() && pickupMatches.isNotEmpty()) {
         val pickupRaw = pickupMatches.first().groupValues[1].replace(",", ".").toDoubleOrNull() ?: 0.0
@@ -248,15 +274,19 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       }
       return
     }
-    val km = routeValues.first()
+    val tripKm = routeValues.first()
     val pickupKm = pickupMatches.mapNotNull { match ->
       val value = match.groupValues[1].replace(",", ".").toDoubleOrNull() ?: return@mapNotNull null
       val unit = match.groupValues[2].lowercase(Locale.ROOT)
       if (unit.startsWith("metro")) value / 1000.0 else value
     }.maxOrNull()
+    // La rentabilidad se calcula sobre todo lo que conduce el chofer:
+    // distancia hasta la recogida + recorrido con el pasajero.
+    val km = tripKm + (pickupKm ?: 0.0)
     val maxPickupKm = prefs.getFloat("auto_max_pickup_distance_km", 50f).toDouble().coerceAtLeast(0.0)
     val minuteMatches = Regex("([0-9]{1,3})\\s*(?:min|minutos?)", RegexOption.IGNORE_CASE).findAll(text).toList()
-    val minutes = if (minuteMatches.size == 1) minuteMatches[0].groupValues[1].toIntOrNull() ?: 0 else 0
+    val visibleMinutes = if (minuteMatches.size == 1) minuteMatches[0].groupValues[1].toIntOrNull() ?: 0 else 0
+    val minutes = if (visibleMinutes > 0) visibleMinutes else (resolvedRouteMinutes ?: 0)
     val minimumPerKm = prefs.getFloat("auto_minimum_per_km", 2500f).toDouble()
     val targetPerHour = prefs.getFloat("auto_target_per_hour", 18000f).toDouble()
     val grossPerKm = fare / km
@@ -279,10 +309,116 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val suggestedAmount = ceil(max(minimumPerKm, if (minutes > 0) targetPerHour * (minutes / 60.0) / km else minimumPerKm) * km / 1000.0).toLong() * 1000L
     prefs.edit().putString("last_offer_signature", signature).putString("last_offer_recommendation", decision)
       .putString("last_offer_reason", reason).putLong("last_offer_fare", fare).putFloat("last_offer_km", km.toFloat())
+      .putFloat("last_offer_trip_km", tripKm.toFloat()).putFloat("last_offer_pickup_km", (pickupKm ?: 0.0).toFloat())
+      .putFloat("last_offer_route_km", tripKm.toFloat())
+      .putString("last_offer_route_status", if (visibleRouteValues.size == 1) "RESOLVED_INDRIVE" else prefs.getString("last_offer_route_status", "RESOLVING"))
       .putInt("last_offer_minutes", minutes).putLong("last_offer_per_km", grossPerKm.toLong())
       .putLong("last_offer_net", net.toLong()).putLong("last_offer_suggested_amount", suggestedAmount)
       .putString("last_offer_package", pkg).putLong("last_offer_analyzed_at", System.currentTimeMillis()).apply()
     sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
+  }
+
+  /**
+   * Only extracts addresses adjacent to an explicit origin/destination label.
+   * Accessibility text is flattened using " · " separators; unlabelled place
+   * names are deliberately not guessed as addresses.
+   */
+  private fun extractAddressAfterLabels(captured: String, labels: Set<String>): String? {
+    val fragments = captured.split(" · ", "\n").map { it.trim() }.filter { it.isNotBlank() }
+    for (index in fragments.indices) {
+      val raw = fragments[index].trim()
+      val normalized = clean(raw)
+      val matchedLabel = labels.firstOrNull { candidate ->
+        normalized == clean(candidate) ||
+          normalized.startsWith(clean(candidate) + ":") ||
+          normalized.startsWith(clean(candidate) + " ")
+      } ?: continue
+      val labelLength = matchedLabel.length
+      val inline = if (normalized == clean(matchedLabel)) "" else raw.drop(labelLength).trim().trimStart(':', '-', ' ')
+      val candidate = if (inline.isNotBlank()) inline else fragments.getOrNull(index + 1).orEmpty()
+      val normalizedCandidate = clean(candidate)
+      val isAnotherLabel = labels.any { normalizedCandidate == clean(it) }
+      val looksLikeMetric = Regex("^[0-9]+(?:[.,][0-9]+)?\\s*(?:km|min|minutos?|metros?)$", RegexOption.IGNORE_CASE)
+        .containsMatchIn(candidate)
+      if (candidate.length in 5..180 && !isAnotherLabel && !looksLikeMetric) return candidate
+    }
+    return null
+  }
+
+
+  /**
+   * Geocodifica las dos direcciones visibles y consulta una ruta vial OSRM.
+   * El servidor público es solo una vía de prueba: no ofrece SLA para producción.
+   */
+  private fun resolveRoadRoute(pkg: String, captured: String, origin: String, destination: String) {
+    val expectedScreenHash = pkg + "|" + captured.hashCode()
+    routeExecutor.execute {
+      try {
+        @Suppress("DEPRECATION")
+        val geocoder = Geocoder(this, Locale("es", "CO"))
+        val from = geocodeUnique(geocoder, origin)
+          ?: geocodeUnique(geocoder, "$origin, Atlántico, Colombia")
+        val to = geocodeUnique(geocoder, destination)
+          ?: geocodeUnique(geocoder, "$destination, Atlántico, Colombia")
+        if (from == null || to == null) {
+          if (prefs.getString("last_processed_screen_hash", "") == expectedScreenHash) {
+            prefs.edit().putString("last_offer_route_status", "ADDRESS_AMBIGUOUS").apply()
+            sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
+          }
+          return@execute
+        }
+        val url = URL(
+          "https://router.project-osrm.org/route/v1/driving/" +
+            "${from.longitude},${from.latitude};${to.longitude},${to.latitude}?overview=false&steps=false"
+        )
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+          requestMethod = "GET"
+          connectTimeout = 5000
+          readTimeout = 5000
+          setRequestProperty("User-Agent", "RutaClaraAI/1.0 route-estimate")
+        }
+        val payload = try {
+          if (connection.responseCode !in 200..299) throw Exception("route_http_${connection.responseCode}")
+          connection.inputStream.bufferedReader().use { it.readText() }
+        } finally { connection.disconnect() }
+        val route = JSONObject(payload).optJSONArray("routes")?.optJSONObject(0)
+          ?: throw Exception("route_not_found")
+        val routeKm = route.optDouble("distance", 0.0) / 1000.0
+        val routeMinutes = kotlin.math.ceil(route.optDouble("duration", 0.0) / 60.0).toInt()
+        if (routeKm <= 0.0 || routeKm > 300.0 || routeMinutes <= 0) throw Exception("invalid_route")
+        // No permitir que una respuesta lenta sobrescriba la siguiente oferta/pantalla.
+        if (prefs.getString("last_processed_screen_hash", "") != expectedScreenHash ||
+          prefs.getString("last_offer_origin_address", "") != origin ||
+          prefs.getString("last_offer_destination_address", "") != destination) return@execute
+        prefs.edit()
+          .putFloat("last_offer_route_km", routeKm.toFloat())
+          .putInt("last_offer_route_minutes", routeMinutes)
+          .putString("last_offer_route_status", "RESOLVED_OSRM")
+          .putLong("last_offer_route_resolved_at", System.currentTimeMillis())
+          .apply()
+        evaluateOfferAndAct(pkg, captured, routeKm, routeMinutes)
+        sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
+      } catch (_: Exception) {
+        if (prefs.getString("last_processed_screen_hash", "") == expectedScreenHash) {
+          prefs.edit().putString("last_offer_route_status", "ROUTE_UNAVAILABLE").apply()
+          sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
+        }
+      }
+    }
+  }
+
+
+  /** Reject ambiguous geocoder matches instead of silently choosing the first place. */
+  private fun geocodeUnique(geocoder: Geocoder, query: String): android.location.Address? {
+    @Suppress("DEPRECATION")
+    val matches = geocoder.getFromLocationName(query, 3).orEmpty()
+    if (matches.size == 1) return matches.first()
+    val normalizedQuery = clean(query)
+    val exactMatches = matches.filter { result ->
+      val line = clean(result.getAddressLine(0).orEmpty())
+      line.isNotBlank() && (line.contains(normalizedQuery) || normalizedQuery.contains(line))
+    }
+    return exactMatches.singleOrNull()
   }
 
   private fun collectVisibleText(node: AccessibilityNodeInfo?, out: StringBuilder, depth: Int) {
@@ -305,6 +441,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
 
   override fun onInterrupt() {}
   override fun onDestroy() {
+    routeExecutor.shutdownNow()
     if (activeService === this) activeService = null
     super.onDestroy()
   }
