@@ -24,7 +24,7 @@ Unificar la lectura, priorización, evaluación, negociación y aceptación de o
 11. Confirmar en pantalla el resultado de la acción antes de marcarla como ejecutada. Luego continuar con la siguiente oferta elegible.
 
 ## Reglas de rapidez y recuperación
-- La captura y el cálculo local deben ser prioritarios; no esperar a servicios externos si la distancia del recorrido ya aparece en inDrive.
+- La captura y el cálculo local deben ser prioritarios. Leer primero los kilómetros que inDrive muestra en el detalle; no consultar geocodificadores ni servicios externos de rutas para sustituir un dato que la propia pantalla ya proporciona.
 - Evitar consultas repetidas, llamadas de red secuenciales innecesarias y trabajo de lectura de lista mientras se procesa un detalle.
 - Si falta un dato, reintentar automáticamente la lectura/actualización del detalle y recuperar el dato por los mecanismos disponibles. No pedir al conductor que haga el análisis manual ni dejar la aplicación bloqueada indefinidamente.
 - Nunca aceptar ni negociar usando datos no verificados o pertenecientes a otra oferta. Si una oferta no puede validarse tras los reintentos internos, no ejecutar una acción sobre ella; continuar el ciclo con la siguiente oferta identificable y volver a intentar la pendiente cuando cambie la pantalla.
@@ -33,7 +33,7 @@ Unificar la lectura, priorización, evaluación, negociación y aceptación de o
 ## Límites de implementación
 - Mantener el alcance inicial en inDrive.
 - Reutilizar AccessibilityService, almacenamiento y UI actuales.
-- No agregar bibliotecas pesadas para mapas/geocodificación si la distancia está visible en el detalle de inDrive.
+- No agregar bibliotecas pesadas, SDK de mapas, geocodificadores ni consultas de rutas externas: la distancia del pasajero se lee directamente al abrir el detalle de inDrive.
 - La distancia de recogida sirve para ordenar y aplicar el máximo de recogida configurado. El precio por kilómetro se aplica a la distancia del recorrido con el pasajero; la distancia total (recogida + recorrido) se conserva para análisis de costos/rentabilidad cuando corresponda.
 - El modo asistido permanece disponible. El modo automático solo puede ejecutar aceptar/contraofertar con autorización explícita del conductor y dentro de las capacidades permitidas por Android e inDrive.
 
