@@ -5,10 +5,17 @@ export type Offer = {
   grossPerKm: number; estimatedNet: number; netPerKm: number; reason: string;
 };
 export type DriverSettings = {
-  minimumPerKm: number; fuelPrice: number; kmPerLiter: number;
+  /** Tarifa objetivo editable por el conductor, en COP por km de recorrido con pasajero. */
+  pricePerKm: number;
+  /** Valor mínimo editable por carrera, en COP. */
+  minimumFare: number;
+  /** Compatibilidad de lectura con configuraciones anteriores. */
+  minimumPerKm: number;
+  fuelPrice: number; kmPerLiter: number;
   maintenancePerKm: number; otherCostPerKm: number; targetNetPerHour: number; maxPickupDistanceKm: number;
 };
 export const DEFAULT_SETTINGS: DriverSettings = {
-  minimumPerKm: 2500, fuelPrice: 0, kmPerLiter: 0,
-  maintenancePerKm: 0, otherCostPerKm: 0, targetNetPerHour: 18000, maxPickupDistanceKm: 50
+  pricePerKm: 2500, minimumFare: 4000, minimumPerKm: 2500,
+  fuelPrice: 0, kmPerLiter: 0, maintenancePerKm: 0, otherCostPerKm: 0,
+  targetNetPerHour: 18000, maxPickupDistanceKm: 50
 };
