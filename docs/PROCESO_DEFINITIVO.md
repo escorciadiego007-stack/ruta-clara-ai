@@ -11,16 +11,17 @@ Unificar la lectura, priorización, evaluación, negociación y aceptación de o
 
 ## Flujo de ofertas
 1. Leer las tarjetas visibles de inDrive y extraer de cada una su distancia de recogida.
-2. Ordenar por menor distancia de recogida; en empate, conservar el orden vertical original.
-3. Procesar primero la oferta prioritaria, sin mezclar datos ni volver a procesar duplicados.
-4. Abrir el detalle de esa oferta usando el nodo/acción de accesibilidad correspondiente, no coordenadas de pantalla.
-5. En el detalle, volver a identificar la oferta y extraer su tarifa, distancia de recogida, dirección de origen, dirección de destino y kilómetros del recorrido del pasajero.
-6. Asociar cada dato a una identidad estable de oferta. Invalidar datos y tareas anteriores al cambiar de oferta o pantalla.
-7. Calcular el precio objetivo usando los kilómetros del recorrido del pasajero:
+2. Respetar la escala visual de inDrive: la primera tarjeta de arriba es la prioridad #1 (la más cercana); las siguientes quedan en cola en su orden vertical.
+3. Usar los kilómetros de recogida para comprobar la prioridad y aplicar el máximo configurado, sin alterar la prioridad visual que presenta inDrive.
+4. Procesar primero la oferta prioritaria, sin mezclar datos ni volver a procesar duplicados.
+5. Abrir el detalle de esa oferta usando el nodo/acción de accesibilidad correspondiente, no coordenadas de pantalla.
+6. En el detalle, volver a identificar la oferta y extraer su tarifa, distancia de recogida, dirección de origen, dirección de destino y kilómetros del recorrido del pasajero.
+7. Asociar cada dato a una identidad estable de oferta. Invalidar datos y tareas anteriores al cambiar de oferta o pantalla.
+8. Calcular el precio objetivo usando los kilómetros del recorrido del pasajero:
    `precioCalculado = max(kmRecorrido * precioPorKm, precioMinimoCarrera)`.
-8. Si la tarifa ofrecida es igual o superior al precio calculado, pulsar Aceptar.
+10. Si la tarifa ofrecida es igual o superior al precio calculado, pulsar Aceptar.
 9. Si la tarifa ofrecida es inferior, introducir el precio calculado y enviar la contraoferta.
-10. Confirmar en pantalla el resultado de la acción antes de marcarla como ejecutada. Luego continuar con la siguiente oferta elegible.
+11. Confirmar en pantalla el resultado de la acción antes de marcarla como ejecutada. Luego continuar con la siguiente oferta elegible.
 
 ## Reglas de rapidez y recuperación
 - La captura y el cálculo local deben ser prioritarios; no esperar a servicios externos si la distancia del recorrido ya aparece en inDrive.
