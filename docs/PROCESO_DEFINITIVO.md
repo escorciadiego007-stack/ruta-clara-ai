@@ -20,8 +20,18 @@ Unificar la lectura, priorización, evaluación, negociación y aceptación de o
 8. Calcular el precio objetivo usando los kilómetros del recorrido del pasajero:
    `precioCalculado = max(kmRecorrido * precioPorKm, precioMinimoCarrera)`.
 9. Si la tarifa ofrecida es igual o superior al precio calculado, pulsar Aceptar.
-10. Si la tarifa ofrecida es inferior, introducir el precio calculado y enviar la contraoferta.
+10. Si la tarifa ofrecida es inferior, negociar usando primero los precios sugeridos A, B y C de inDrive, si están visibles y se pueden identificar inequívocamente.
 11. Confirmar en pantalla el resultado de la acción antes de marcarla como ejecutada. Luego continuar con la siguiente oferta elegible.
+
+## Negociación A/B/C y contraoferta personalizada
+- inDrive puede presentar tres precios sugeridos, identificados en este proceso como oferta A, oferta B y oferta C. DE debe leer los importes reales de pantalla; no asumir que siempre ocupan posiciones o importes fijos.
+- Comparar los tres importes con `precioCalculado` y seleccionar la opción cuyo importe quede más cerca del objetivo, aplicando el ajuste comercial acordado: para diferencias pequeñas de $50, $100, $350 o $500, elegir el importe superior y no reducir el precio objetivo.
+- No tratar diferencias de $1.000 o $2.000 como simples redondeos; corresponden a una negociación de precio distinta y no deben confundirse con el ajuste de centenas.
+- Si ninguna opción A/B/C es adecuada o las opciones no se pueden identificar con seguridad, usar el lápiz/campo de precio personalizado y enviar una contraoferta.
+- El importe personalizado debe ser un valor comercial admitido por inDrive, en centenas completas; no escribir cantidades arbitrarias con decenas o unidades (por ejemplo, evitar $7.552). Cuando el cálculo cae entre centenas, ajustar hacia arriba para no ofertar por debajo del objetivo.
+- Ejemplo: precio calculado $7.550 → una contraoferta válida puede ser $7.600; no enviar $7.552.
+- Tras tocar una opción sugerida o enviar el importe personalizado, verificar que inDrive registró la oferta. El toque por sí solo no confirma el envío.
+- Después de enviar la contraoferta, esperar la respuesta del pasajero. Solo cuando se resuelva esa negociación (aceptada, rechazada o vencida según el estado visible) continuar con la siguiente oferta. No interpretar silencio como aceptación.
 
 ## Reglas de rapidez y recuperación
 - La captura y el cálculo local deben ser prioritarios. Leer primero los kilómetros que inDrive muestra en el detalle; no consultar geocodificadores ni servicios externos de rutas para sustituir un dato que la propia pantalla ya proporciona.
@@ -39,7 +49,8 @@ Unificar la lectura, priorización, evaluación, negociación y aceptación de o
 
 ## Validación obligatoria
 - Pruebas unitarias de cálculo, orden de cola, identidad de oferta y descarte de resultados obsoletos.
-- Pruebas de accesibilidad sobre lista, detalle, entrada de contraoferta, aceptación y confirmación.
+- Pruebas de accesibilidad sobre lista, detalle, selección A/B/C, entrada de contraoferta personalizada, aceptación y confirmación.
+- Pruebas de espera y resolución de la respuesta del pasajero antes de avanzar a otra oferta.
 - Compilación Android y validación móvil.
 - Prueba real del conductor en dispositivo Android antes de declarar funcional la aceptación o negociación automática.
 - No generar ni entregar APK hasta completar estas validaciones.
