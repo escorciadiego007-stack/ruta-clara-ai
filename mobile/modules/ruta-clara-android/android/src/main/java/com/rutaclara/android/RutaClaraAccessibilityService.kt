@@ -288,7 +288,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     // El precio objetivo se calcula con los kilómetros del recorrido del pasajero.
     // La recogida se conserva separada para priorización y límites de distancia.
     val calculatedPrice = max(tripKm * pricePerKm, minimumFare)
-    val suggestedAmount = ceil(calculatedPrice / 1000.0).toLong() * 1000L
+    val suggestedAmount = ceil(calculatedPrice).toLong()
     val decision = when {
       pickupKm != null && pickupKm > maxPickupKm -> "RECHAZAR"
       fare >= suggestedAmount -> "ACEPTAR"
