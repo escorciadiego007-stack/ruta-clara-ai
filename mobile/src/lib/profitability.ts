@@ -7,7 +7,8 @@ export function evaluateOffer(input: { fare: number; km: number; minutes: number
   const netPerKm = estimatedNet / km;
   const netPerHour = estimatedNet / (minutes / 60);
   let decision: Decision = 'ACEPTAR', reason = 'La oferta supera tus criterios configurados.';
-  if (grossPerKm < s.minimumPerKm) { decision = 'RECHAZAR'; reason = 'El ingreso por kilómetro está por debajo de tu mínimo.'; }
+  const requiredFare = Math.max(km * s.pricePerKm, s.minimumFare);
+  if (input.fare < requiredFare) { decision = 'RECHAZAR'; reason = 'La oferta está por debajo del precio configurado para el recorrido y del mínimo por carrera.'; }
   else if (netPerHour < s.targetNetPerHour) { decision = 'REVISAR'; reason = 'La ganancia por hora está por debajo de tu objetivo.'; }
   return { grossPerKm, costPerKm, estimatedNet, netPerKm, netPerHour, decision, reason };
 }
