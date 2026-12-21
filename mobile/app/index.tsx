@@ -117,7 +117,7 @@ export default function Home() {
  }
  useEffect(()=>{
   if(!RutaClaraAndroid||!settingsLoaded)return;
-  void RutaClaraAndroid.setAutomationConfig({enabled:false,minimumPerKm:settings.minimumPerKm,fuelPrice:0,kmPerLiter:0,maintenancePerKm:0,otherCostPerKm:0,targetNetPerHour:settings.targetNetPerHour,maxPickupDistanceKm:settings.maxPickupDistanceKm}).catch(()=>{});
+  void RutaClaraAndroid.setAutomationConfig({enabled:false,minimumPerKm:settings.pricePerKm,pricePerKm:settings.pricePerKm,minimumFare:settings.minimumFare,fuelPrice:0,kmPerLiter:0,maintenancePerKm:0,otherCostPerKm:0,targetNetPerHour:settings.targetNetPerHour,maxPickupDistanceKm:settings.maxPickupDistanceKm}).catch(()=>{});
  },[settingsLoaded,settings]);
  async function activateCopilot(){
   if(!RutaClaraAndroid)return;
