@@ -8,6 +8,9 @@ export async function loadSettings(): Promise<DriverSettings> {
     return {
       ...DEFAULT_SETTINGS,
       ...saved,
+      pricePerKm: Number.isFinite(Number(saved.pricePerKm ?? saved.minimumPerKm)) ? Number(saved.pricePerKm ?? saved.minimumPerKm) : DEFAULT_SETTINGS.pricePerKm,
+      minimumFare: Number.isFinite(Number(saved.minimumFare)) && Number(saved.minimumFare) >= 0 ? Number(saved.minimumFare) : DEFAULT_SETTINGS.minimumFare,
+      minimumPerKm: Number.isFinite(Number(saved.pricePerKm ?? saved.minimumPerKm)) ? Number(saved.pricePerKm ?? saved.minimumPerKm) : DEFAULT_SETTINGS.minimumPerKm,
       fuelPrice: 0,
       kmPerLiter: 0,
       maintenancePerKm: 0,
@@ -17,7 +20,7 @@ export async function loadSettings(): Promise<DriverSettings> {
   } catch { return DEFAULT_SETTINGS; }
 }
 export async function saveSettings(s: DriverSettings) {
-  const normalized: DriverSettings = { ...s, fuelPrice: 0, kmPerLiter: 0, maintenancePerKm: 0, otherCostPerKm: 0 };
+  const normalized: DriverSettings = { ...s, minimumPerKm: s.pricePerKm, fuelPrice: 0, kmPerLiter: 0, maintenancePerKm: 0, otherCostPerKm: 0 };
   await AsyncStorage.setItem(SETTINGS, JSON.stringify(normalized));
 }
 export async function loadOffers(): Promise<Offer[]> {
