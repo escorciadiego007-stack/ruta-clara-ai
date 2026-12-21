@@ -27,10 +27,10 @@ Unificar la lectura, priorización, evaluación, negociación y aceptación de o
 - inDrive puede presentar tres precios sugeridos, identificados en este proceso como oferta A, oferta B y oferta C. DE debe leer los importes reales de pantalla; no asumir que siempre ocupan posiciones o importes fijos.
 - Comparar los tres importes con `precioCalculado` y seleccionar la opción cuyo importe quede más cerca del objetivo, aplicando el ajuste comercial acordado: para diferencias pequeñas de $50, $100, $350 o $500, elegir el importe superior y no reducir el precio objetivo.
 - No tratar diferencias de $1.000 o $2.000 como simples redondeos; corresponden a una negociación de precio distinta y no deben confundirse con el ajuste de centenas.
-- Si ninguna opción A/B/C es adecuada o las opciones no se pueden identificar con seguridad, usar el lápiz/campo de precio personalizado y enviar una contraoferta.
+- Si ninguna opción A/B/C sirve para acercarse al precio objetivo sin quedar por debajo, DE debe usar el lápiz/campo de precio personalizado. La contraoferta se calcula directamente a partir de los kilómetros del recorrido y la tarifa por kilómetro configurada; no se inventa ni se escoge un precio al azar. Si los importes A/B/C no se pueden leer inequívocamente, tampoco se pulsa ninguno: se pasa al campo personalizado.
 - El importe personalizado debe ser un valor comercial admitido por inDrive, en centenas completas; no escribir cantidades arbitrarias con decenas o unidades (por ejemplo, evitar $7.552). Cuando el cálculo cae entre centenas, ajustar hacia arriba para no ofertar por debajo del objetivo.
-- Ejemplo: precio calculado $7.550 → una contraoferta válida puede ser $7.600; no enviar $7.552.
-- Tras tocar una opción sugerida o enviar el importe personalizado, verificar que inDrive registró la oferta. El toque por sí solo no confirma el envío.
+- Ejemplos: precio calculado $7.550 → contraofertar $7.600; precio calculado $15.200 → contraofertar $15.200. La cifra personalizada debe ser la menor cantidad admitida por inDrive que sea igual o superior al precio objetivo.
+- Tras tocar una opción sugerida o enviar el importe personalizado, verificar que inDrive registró la oferta. El toque por sí solo no confirma el envío. La implementación Android debe aplicar el redondeo hacia arriba a centenas completas al generar el importe personalizado.
 - Después de enviar la contraoferta, esperar la respuesta del pasajero. Solo cuando se resuelva esa negociación (aceptada, rechazada o vencida según el estado visible) continuar con la siguiente oferta. No interpretar silencio como aceptación.
 
 ## Reglas de rapidez y recuperación
