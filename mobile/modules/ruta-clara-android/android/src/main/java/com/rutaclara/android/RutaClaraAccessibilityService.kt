@@ -373,7 +373,6 @@ class RutaClaraAccessibilityService : AccessibilityService() {
 
   override fun onInterrupt() {}
   override fun onDestroy() {
-    routeExecutor.shutdownNow()
     if (activeService === this) activeService = null
     super.onDestroy()
   }
