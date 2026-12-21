@@ -172,7 +172,12 @@ class RutaClaraAndroidModule : Module() {
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
       val editor = context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE).edit()
       editor.putBoolean("automatic_execution_enabled", false)
-      editor.putFloat("auto_minimum_per_km", (config["minimumPerKm"] as? Number)?.toFloat() ?: 2500f)
+      val pricePerKm = (config["pricePerKm"] as? Number)?.toFloat()
+        ?: (config["minimumPerKm"] as? Number)?.toFloat() ?: 2500f
+      val minimumFare = (config["minimumFare"] as? Number)?.toFloat() ?: 4000f
+      editor.putFloat("auto_price_per_km", pricePerKm)
+      editor.putFloat("auto_minimum_fare", minimumFare)
+      editor.putFloat("auto_minimum_per_km", pricePerKm)
       editor.putFloat("auto_fuel_price", 0f)
       editor.putFloat("auto_km_per_liter", 0f)
       editor.putFloat("auto_maintenance_per_km", 0f)
