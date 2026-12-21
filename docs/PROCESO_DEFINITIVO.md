@@ -19,8 +19,8 @@ Unificar la lectura, priorización, evaluación, negociación y aceptación de o
 7. Asociar cada dato a una identidad estable de oferta. Invalidar datos y tareas anteriores al cambiar de oferta o pantalla.
 8. Calcular el precio objetivo usando los kilómetros del recorrido del pasajero:
    `precioCalculado = max(kmRecorrido * precioPorKm, precioMinimoCarrera)`.
-10. Si la tarifa ofrecida es igual o superior al precio calculado, pulsar Aceptar.
-9. Si la tarifa ofrecida es inferior, introducir el precio calculado y enviar la contraoferta.
+9. Si la tarifa ofrecida es igual o superior al precio calculado, pulsar Aceptar.
+10. Si la tarifa ofrecida es inferior, introducir el precio calculado y enviar la contraoferta.
 11. Confirmar en pantalla el resultado de la acción antes de marcarla como ejecutada. Luego continuar con la siguiente oferta elegible.
 
 ## Reglas de rapidez y recuperación
