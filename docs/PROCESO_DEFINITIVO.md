@@ -1,0 +1,44 @@
+# PROCESO DEFINITIVO — RUTA CLARA AI
+
+## Objetivo
+Unificar la lectura, priorización, evaluación, negociación y aceptación de ofertas de inDrive en un flujo Android ligero. Reutilizar el servicio de accesibilidad y los componentes existentes; no incorporar SDK, mapas, servicios ni dependencias pesadas salvo que una necesidad comprobada lo exija.
+
+## Configuración del conductor
+- `precioPorKm`: valor editable por el conductor en RUTA CLARA AI (por ejemplo, $1.500, $2.000 o $2.500).
+- `precioMinimoCarrera`: valor mínimo editable por el conductor (por ejemplo, $4.000).
+- Los valores son configuración del usuario, no constantes fijadas en el código.
+- La ejecución automática solo funciona cuando el conductor activa expresamente el modo automático.
+
+## Flujo de ofertas
+1. Leer las tarjetas visibles de inDrive y extraer de cada una su distancia de recogida.
+2. Ordenar por menor distancia de recogida; en empate, conservar el orden vertical original.
+3. Procesar primero la oferta prioritaria, sin mezclar datos ni volver a procesar duplicados.
+4. Abrir el detalle de esa oferta usando el nodo/acción de accesibilidad correspondiente, no coordenadas de pantalla.
+5. En el detalle, volver a identificar la oferta y extraer su tarifa, distancia de recogida, dirección de origen, dirección de destino y kilómetros del recorrido del pasajero.
+6. Asociar cada dato a una identidad estable de oferta. Invalidar datos y tareas anteriores al cambiar de oferta o pantalla.
+7. Calcular el precio objetivo usando los kilómetros del recorrido del pasajero:
+   `precioCalculado = max(kmRecorrido * precioPorKm, precioMinimoCarrera)`.
+8. Si la tarifa ofrecida es igual o superior al precio calculado, pulsar Aceptar.
+9. Si la tarifa ofrecida es inferior, introducir el precio calculado y enviar la contraoferta.
+10. Confirmar en pantalla el resultado de la acción antes de marcarla como ejecutada. Luego continuar con la siguiente oferta elegible.
+
+## Reglas de rapidez y recuperación
+- La captura y el cálculo local deben ser prioritarios; no esperar a servicios externos si la distancia del recorrido ya aparece en inDrive.
+- Evitar consultas repetidas, llamadas de red secuenciales innecesarias y trabajo de lectura de lista mientras se procesa un detalle.
+- Si falta un dato, reintentar automáticamente la lectura/actualización del detalle y recuperar el dato por los mecanismos disponibles. No pedir al conductor que haga el análisis manual ni dejar la aplicación bloqueada indefinidamente.
+- Nunca aceptar ni negociar usando datos no verificados o pertenecientes a otra oferta. Si una oferta no puede validarse tras los reintentos internos, no ejecutar una acción sobre ella; continuar el ciclo con la siguiente oferta identificable y volver a intentar la pendiente cuando cambie la pantalla.
+- No declarar éxito por el simple hecho de pulsar un botón: verificar el cambio de estado o la confirmación de inDrive.
+
+## Límites de implementación
+- Mantener el alcance inicial en inDrive.
+- Reutilizar AccessibilityService, almacenamiento y UI actuales.
+- No agregar bibliotecas pesadas para mapas/geocodificación si la distancia está visible en el detalle de inDrive.
+- La distancia de recogida sirve para ordenar y aplicar el máximo de recogida configurado. El precio por kilómetro se aplica a la distancia del recorrido con el pasajero; la distancia total (recogida + recorrido) se conserva para análisis de costos/rentabilidad cuando corresponda.
+- El modo asistido permanece disponible. El modo automático solo puede ejecutar aceptar/contraofertar con autorización explícita del conductor y dentro de las capacidades permitidas por Android e inDrive.
+
+## Validación obligatoria
+- Pruebas unitarias de cálculo, orden de cola, identidad de oferta y descarte de resultados obsoletos.
+- Pruebas de accesibilidad sobre lista, detalle, entrada de contraoferta, aceptación y confirmación.
+- Compilación Android y validación móvil.
+- Prueba real del conductor en dispositivo Android antes de declarar funcional la aceptación o negociación automática.
+- No generar ni entregar APK hasta completar estas validaciones.
