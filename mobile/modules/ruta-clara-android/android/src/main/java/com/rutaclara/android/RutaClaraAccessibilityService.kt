@@ -63,6 +63,12 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val analyzedAt = prefs.getLong("last_offer_analyzed_at", 0L)
     if (analyzedAt <= 0L || System.currentTimeMillis() - analyzedAt > 30000L) return false
     val pkg = root.packageName?.toString() ?: return false
+    // Las acciones solo pueden ejecutarse desde el detalle individual actualmente analizado.
+    if (!prefs.getBoolean("last_offer_is_detail", false)) return false
+    val currentText = StringBuilder()
+    collectVisibleText(root, currentText, 0)
+    val currentHash = pkg + "|" + currentText.toString().trim().take(7000).hashCode()
+    if (currentHash != (prefs.getString("last_processed_screen_hash", "") ?: "")) return false
     // La acción debe ejecutarse en la misma aplicación que produjo la oferta analizada.
     val analyzedPackage = prefs.getString("last_offer_package", "") ?: ""
     if (analyzedPackage.isBlank() || pkg != analyzedPackage) return false
