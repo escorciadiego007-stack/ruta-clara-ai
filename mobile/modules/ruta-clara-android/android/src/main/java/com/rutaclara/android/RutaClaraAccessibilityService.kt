@@ -287,26 +287,25 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val minuteMatches = Regex("([0-9]{1,3})\\s*(?:min|minutos?)", RegexOption.IGNORE_CASE).findAll(text).toList()
     val visibleMinutes = if (minuteMatches.size == 1) minuteMatches[0].groupValues[1].toIntOrNull() ?: 0 else 0
     val minutes = if (visibleMinutes > 0) visibleMinutes else (resolvedRouteMinutes ?: 0)
-    val minimumPerKm = prefs.getFloat("auto_minimum_per_km", 2500f).toDouble()
-    val targetPerHour = prefs.getFloat("auto_target_per_hour", 18000f).toDouble()
+    val pricePerKm = prefs.getFloat("auto_price_per_km", prefs.getFloat("auto_minimum_per_km", 2500f)).toDouble().coerceAtLeast(0.0)
+    val minimumFare = prefs.getFloat("auto_minimum_fare", 4000f).toDouble().coerceAtLeast(0.0)
     val grossPerKm = fare / km
     val net = fare.toDouble()
-    val netPerHour = if (minutes > 0) net / (minutes / 60.0) else 0.0
+    // El precio objetivo se calcula con los kilómetros del recorrido del pasajero.
+    // La recogida se conserva separada para priorización y límites de distancia.
+    val calculatedPrice = max(tripKm * pricePerKm, minimumFare)
+    val suggestedAmount = ceil(calculatedPrice / 1000.0).toLong() * 1000L
     val decision = when {
       pickupKm != null && pickupKm > maxPickupKm -> "RECHAZAR"
-      grossPerKm < minimumPerKm -> "RECHAZAR"
-      minutes > 0 && netPerHour < targetPerHour -> "REVISAR"
-      else -> "ACEPTAR"
+      fare >= suggestedAmount -> "ACEPTAR"
+      else -> "NEGOCIAR"
     }
     val reason = when (decision) {
-      "ACEPTAR" -> "La tarifa por kilómetro cumple tu mínimo y la tarifa estimada alcanza tus criterios."
-      "RECHAZAR" -> if (pickupKm != null && pickupKm > maxPickupKm)
-        "La recogida está a %.1f km y supera tu máximo de %.1f km.".format(Locale("es", "CO"), pickupKm, maxPickupKm)
-        else "La tarifa por kilómetro está por debajo de tu mínimo."
-      else -> "La tarifa cumple el mínimo por kilómetro, pero la meta por hora requiere revisión."
+      "ACEPTAR" -> "La oferta iguala o supera el precio calculado con tu tarifa por km y mínimo por carrera."
+      "NEGOCIAR" -> "La oferta está por debajo de tu precio configurado; corresponde proponer el valor calculado."
+      else -> "La distancia de recogida supera el máximo configurado."
     }
-    val signature = pkg + "|" + fare + "|" + km + "|" + minutes + "|" + (pickupKm?.toString() ?: "?")
-    val suggestedAmount = ceil(max(minimumPerKm, if (minutes > 0) targetPerHour * (minutes / 60.0) / km else minimumPerKm) * km / 1000.0).toLong() * 1000L
+    val signature = pkg + "|" + fare + "|" + tripKm + "|" + minutes + "|" + (pickupKm?.toString() ?: "?")
     prefs.edit().putString("last_offer_signature", signature).putString("last_offer_recommendation", decision)
       .putString("last_offer_reason", reason).putLong("last_offer_fare", fare).putFloat("last_offer_km", km.toFloat())
       .putFloat("last_offer_trip_km", tripKm.toFloat()).putFloat("last_offer_pickup_km", (pickupKm ?: 0.0).toFloat())
@@ -314,7 +313,17 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       .putString("last_offer_route_status", if (visibleRouteValues.size == 1) "RESOLVED_INDRIVE" else prefs.getString("last_offer_route_status", "RESOLVING"))
       .putInt("last_offer_minutes", minutes).putLong("last_offer_per_km", grossPerKm.toLong())
       .putLong("last_offer_net", net.toLong()).putLong("last_offer_suggested_amount", suggestedAmount)
+      .putBoolean("last_offer_is_detail", isInDriveDetail)
       .putString("last_offer_package", pkg).putLong("last_offer_analyzed_at", System.currentTimeMillis()).apply()
+
+    // Ejecutar solo en el detalle individual de inDrive y únicamente cuando el
+    // conductor habilitó expresamente el modo automático.
+    if (isInDriveDetail && prefs.getBoolean("automatic_execution_enabled", false)) {
+      when (decision) {
+        "ACEPTAR" -> performVisibleAction("ACCEPT", null)
+        "NEGOCIAR" -> performVisibleAction("SET_AND_MAKE_OFFER", suggestedAmount.toString())
+      }
+    }
     sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
   }
 
