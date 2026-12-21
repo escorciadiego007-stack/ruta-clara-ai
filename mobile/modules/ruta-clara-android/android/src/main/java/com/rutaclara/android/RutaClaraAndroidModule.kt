@@ -171,7 +171,7 @@ class RutaClaraAndroidModule : Module() {
     AsyncFunction("setAutomationConfig") { config: Map<String, Any> ->
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
       val editor = context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE).edit()
-      editor.putBoolean("automatic_execution_enabled", false)
+      editor.putBoolean("automatic_execution_enabled", config["enabled"] as? Boolean ?: false)
       val pricePerKm = (config["pricePerKm"] as? Number)?.toFloat()
         ?: (config["minimumPerKm"] as? Number)?.toFloat() ?: 2500f
       val minimumFare = (config["minimumFare"] as? Number)?.toFloat() ?: 4000f
