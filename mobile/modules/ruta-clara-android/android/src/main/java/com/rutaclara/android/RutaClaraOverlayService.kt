@@ -75,7 +75,7 @@ class RutaClaraOverlayService : Service() {
           language = engine?.setLanguage(Locale.getDefault()) ?: TextToSpeech.LANG_NOT_SUPPORTED
         }
         speechReady = language != TextToSpeech.LANG_MISSING_DATA && language != TextToSpeech.LANG_NOT_SUPPORTED
-        if (speechReady) engine?.setSpeechRate(2.0f)
+        if (speechReady) engine?.setSpeechRate(1.0f)
         val name = prefs.getString("driver_name", "")?.trim().orEmpty()
         if (speechReady) {
           speak(if (name.isBlank()) "RUTA CLARA AI activado. Estoy listo para analizar tus viajes."
@@ -191,9 +191,16 @@ class RutaClaraOverlayService : Service() {
     val analyzedAt=prefs.getLong("last_offer_analyzed_at",0L)
     val offerIsFresh=analyzedAt>0L && System.currentTimeMillis()-analyzedAt<=30000L
     val queueCount = prefs.getInt("last_offer_queue_count", 0)
+    val autoState = prefs.getString("last_auto_action_state", "") ?: ""
     statusView?.text=when {
       !active -> "●  DESACTIVADO"
       paused -> "●  EN PAUSA"
+      autoState == "COUNTEROFFER_SELECTED" -> "●  CONTRAOFERTA · ESPERANDO"
+      autoState == "COUNTEROFFER_ACCEPTED" -> "●  CONTRAOFERTA ACEPTADA"
+      autoState == "ACCEPT_SENT" -> "●  VERIFICANDO ACEPTACIÓN"
+      autoState == "ACCEPT_CONFIRMED" -> "●  CARRERA ACEPTADA"
+      autoState == "COUNTEROFFER_DECLINED" || autoState == "COUNTEROFFER_TIMEOUT" ||
+        autoState == "PICKUP_REJECT_SENT" -> "●  BUSCANDO SIGUIENTE OFERTA"
       offerIsFresh && queueCount > 1 -> "●  CARRERA 1 SELECCIONADA · " + (queueCount - 1) + " EN COLA"
       offerIsFresh && queueCount == 1 -> "●  1 CARRERA SELECCIONADA"
       offerIsFresh -> "●  OFERTA DETECTADA"
@@ -202,7 +209,13 @@ class RutaClaraOverlayService : Service() {
     statusView?.setTextColor(if(paused || !offerIsFresh) Color.rgb(255,194,76) else Color.rgb(102,239,190))
     val decision=if(offerIsFresh) prefs.getString("last_offer_recommendation","") ?: "" else ""
     recommendationView?.text=when {
-      paused -> "Estoy en pausa"; decision=="ACEPTAR" -> "✓  CARRERA RENTABLE"
+      paused -> "Estoy en pausa"
+      autoState == "COUNTEROFFER_SELECTED" -> "Contraoferta enviada. Esperando respuesta."
+      autoState == "COUNTEROFFER_ACCEPTED" -> "El pasajero aceptó la contraoferta."
+      autoState == "ACCEPT_SENT" -> "Verificando que inDrive confirmó la aceptación."
+      autoState == "ACCEPT_CONFIRMED" -> "Carrera aceptada y confirmada."
+      autoState == "COUNTEROFFER_DECLINED" || autoState == "COUNTEROFFER_TIMEOUT" -> "La oferta no se concretó. Revisando la siguiente."
+      decision=="ACEPTAR" -> "✓  CARRERA RENTABLE"
       decision=="RECHAZAR" -> "⚠  NO ES RENTABLE"; decision=="REVISAR" -> "◇  ESPERAR / CONFIRMAR"
       else -> "ESPERANDO UNA OFERTA"
     }
