@@ -658,7 +658,8 @@ class RutaClaraAccessibilityService : AccessibilityService() {
   /** Si el pasajero no responde, no deja la negociación abierta indefinidamente. */
   private fun scheduleCounterofferTimeout(signature: String) {
     automationHandler.postDelayed({
-      if (!prefs.getBoolean("copilot_active", false) || prefs.getBoolean("copilot_paused", false)) return@postDelayed
+      if (!prefs.getBoolean("copilot_active", false) || prefs.getBoolean("copilot_paused", false) ||
+        !prefs.getBoolean("automatic_execution_enabled", false)) return@postDelayed
       if (prefs.getString("last_auto_action_signature", "") != signature ||
         prefs.getString("last_auto_action_state", "") != "COUNTEROFFER_SELECTED") return@postDelayed
       val age = System.currentTimeMillis() - prefs.getLong("last_auto_action_at", 0L)
@@ -690,10 +691,10 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     collectSuggestedPriceTargets(root, candidates, 0)
     val valid = candidates.filterKeys { it != originalFare && it in 1000L..2000000L }
     if (valid.size != 3) return null
-    val selected = valid.entries.minWithOrNull(
-      compareBy<Map.Entry<Long, AccessibilityNodeInfo>> { kotlin.math.abs(it.key - targetAmount) }
-        .thenBy { it.key }
-    ) ?: return null
+    val ranked = valid.entries.sortedBy { kotlin.math.abs(it.key - targetAmount) }
+    if (ranked.size > 1 &&
+      kotlin.math.abs(ranked[0].key - targetAmount) == kotlin.math.abs(ranked[1].key - targetAmount)) return null
+    val selected = ranked.firstOrNull() ?: return null
     val clicked = try { selected.value.performAction(AccessibilityNodeInfo.ACTION_CLICK) } catch (_: Exception) { false }
     return if (clicked) selected.key else null
   }

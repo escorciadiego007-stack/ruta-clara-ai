@@ -195,7 +195,7 @@ class RutaClaraOverlayService : Service() {
     statusView?.text=when {
       !active -> "●  DESACTIVADO"
       paused -> "●  EN PAUSA"
-      autoState == "COUNTEROFFER_SELECTED" -> "●  CONTRAOFERTA · ESPERANDO"
+      autoState == "COUNTEROFFER_SELECTED" -> "●  PRECIO SUGERIDO SELECCIONADO"
       autoState == "COUNTEROFFER_ACCEPTED" -> "●  CONTRAOFERTA ACEPTADA"
       autoState == "ACCEPT_SENT" -> "●  VERIFICANDO ACEPTACIÓN"
       autoState == "ACCEPT_CONFIRMED" -> "●  CARRERA ACEPTADA"
@@ -210,7 +210,7 @@ class RutaClaraOverlayService : Service() {
     val decision=if(offerIsFresh) prefs.getString("last_offer_recommendation","") ?: "" else ""
     recommendationView?.text=when {
       paused -> "Estoy en pausa"
-      autoState == "COUNTEROFFER_SELECTED" -> "Contraoferta enviada. Esperando respuesta."
+      autoState == "COUNTEROFFER_SELECTED" -> "Precio sugerido seleccionado. Verificando el envío y la respuesta."
       autoState == "COUNTEROFFER_ACCEPTED" -> "El pasajero aceptó la contraoferta."
       autoState == "ACCEPT_SENT" -> "Verificando que inDrive confirmó la aceptación."
       autoState == "ACCEPT_CONFIRMED" -> "Carrera aceptada y confirmada."
