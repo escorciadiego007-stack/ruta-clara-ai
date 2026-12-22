@@ -18,7 +18,7 @@ Unificar la lectura, priorización, evaluación, negociación y aceptación de o
 6. En el detalle, volver a identificar la oferta y extraer su tarifa, distancia de recogida, dirección de origen, dirección de destino y kilómetros del recorrido del pasajero.
 7. Asociar cada dato a una identidad estable de oferta. Invalidar datos y tareas anteriores al cambiar de oferta o pantalla.
 8. Calcular el precio objetivo usando los kilómetros del recorrido del pasajero:
-   `precioCalculado = max(kmRecorrido * precioPorKm, precioMinimoCarrera)`.
+   `precioCalculado = max((kmRecogida + kmRecorrido) * precioPorKm, precioMinimoCarrera)`.
 9. Si la tarifa ofrecida es igual o superior al precio calculado, pulsar Aceptar.
 10. Si la tarifa ofrecida es inferior, negociar usando primero los precios sugeridos A, B y C de inDrive, si están visibles y se pueden identificar inequívocamente.
 11. Confirmar en pantalla el resultado de la acción antes de marcarla como ejecutada. Luego continuar con la siguiente oferta elegible.
