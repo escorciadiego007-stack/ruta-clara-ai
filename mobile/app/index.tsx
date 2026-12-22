@@ -111,17 +111,17 @@ export default function Home() {
  async function refreshNotices(){
   setAndroidLoading(true);await refreshAndroid();setAndroidLoading(false);
  }
- async function saveAutomationConfig(_enabled:boolean){
+ async function saveAutomationConfig(enabled:boolean){
   if(!RutaClaraAndroid||!settingsLoaded)return;
-  await RutaClaraAndroid.setAutomationConfig({enabled:false,minimumPerKm:settings.pricePerKm,pricePerKm:settings.pricePerKm,minimumFare:settings.minimumFare,fuelPrice:0,kmPerLiter:0,maintenancePerKm:0,otherCostPerKm:0,targetNetPerHour:settings.targetNetPerHour,maxPickupDistanceKm:settings.maxPickupDistanceKm});
+  await RutaClaraAndroid.setAutomationConfig({enabled, minimumPerKm:settings.pricePerKm,pricePerKm:settings.pricePerKm,minimumFare:settings.minimumFare,fuelPrice:0,kmPerLiter:0,maintenancePerKm:0,otherCostPerKm:0,targetNetPerHour:settings.targetNetPerHour,maxPickupDistanceKm:settings.maxPickupDistanceKm});
  }
  useEffect(()=>{
   if(!RutaClaraAndroid||!settingsLoaded)return;
-  void RutaClaraAndroid.setAutomationConfig({enabled:false,minimumPerKm:settings.pricePerKm,pricePerKm:settings.pricePerKm,minimumFare:settings.minimumFare,fuelPrice:0,kmPerLiter:0,maintenancePerKm:0,otherCostPerKm:0,targetNetPerHour:settings.targetNetPerHour,maxPickupDistanceKm:settings.maxPickupDistanceKm}).catch(()=>{});
- },[settingsLoaded,settings]);
+  void RutaClaraAndroid.setAutomationConfig({enabled:mode==='AUTOMÁTICO',minimumPerKm:settings.pricePerKm,pricePerKm:settings.pricePerKm,minimumFare:settings.minimumFare,fuelPrice:0,kmPerLiter:0,maintenancePerKm:0,otherCostPerKm:0,targetNetPerHour:settings.targetNetPerHour,maxPickupDistanceKm:settings.maxPickupDistanceKm}).catch(()=>{});
+ },[settingsLoaded,settings,mode]);
  async function activateCopilot(){
   if(!RutaClaraAndroid)return;
-  try{await saveAutomationConfig(false);await RutaClaraAndroid.activateCopilot();await refreshAndroid();Alert.alert('RUTA CLARA AI activada','El flotante permanecerá disponible al salir de esta aplicación y leerá ofertas en las aplicaciones de conducción autorizadas.');}
+  try{await saveAutomationConfig(mode==='AUTOMÁTICO');await RutaClaraAndroid.activateCopilot();await refreshAndroid();Alert.alert('RUTA CLARA AI activada','El flotante permanecerá disponible al salir de esta aplicación y leerá ofertas en las aplicaciones de conducción autorizadas.');}
   catch(e){Alert.alert('No se pudo activar',String(e));await refreshAndroid();}
  }
  async function pauseCopilot(){
@@ -185,7 +185,7 @@ export default function Home() {
    ]);
   }
  }
- async function update<K extends keyof DriverSettings>(key:K,value:string){if(!settingsLoaded){Alert.alert('Ajustes','Espera a que termine de cargar tu configuración.');return;}const next={...settings,[key]:Number(value)||0};setSettings(next);await saveSettings(next);if(RutaClaraAndroid){await RutaClaraAndroid.setAutomationConfig({enabled:false,minimumPerKm:next.pricePerKm,pricePerKm:next.pricePerKm,minimumFare:next.minimumFare,fuelPrice:0,kmPerLiter:0,maintenancePerKm:0,otherCostPerKm:0,targetNetPerHour:next.targetNetPerHour,maxPickupDistanceKm:next.maxPickupDistanceKm});}}
+ async function update<K extends keyof DriverSettings>(key:K,value:string){if(!settingsLoaded){Alert.alert('Ajustes','Espera a que termine de cargar tu configuración.');return;}const next={...settings,[key]:Number(value)||0};setSettings(next);await saveSettings(next);if(RutaClaraAndroid){await RutaClaraAndroid.setAutomationConfig({enabled:mode==='AUTOMÁTICO',minimumPerKm:next.pricePerKm,pricePerKm:next.pricePerKm,minimumFare:next.minimumFare,fuelPrice:0,kmPerLiter:0,maintenancePerKm:0,otherCostPerKm:0,targetNetPerHour:next.targetNetPerHour,maxPickupDistanceKm:next.maxPickupDistanceKm});}}
  const tabs:Tab[]=['INICIO','ANALIZAR','HISTORIAL','AJUSTES','ANDROID'];
  return <View style={{flex:1,backgroundColor:C.bg}}>
   <View style={{paddingHorizontal:20,paddingTop:20,paddingBottom:12}}><Text style={{color:C.green,fontSize:11,fontWeight:'900',letterSpacing:2}}>COPILOTO DEL CONDUCTOR</Text><Text style={{color:C.text,fontSize:25,fontWeight:'900'}}>RUTA CLARA AI</Text></View>
@@ -194,7 +194,7 @@ export default function Home() {
     <Card><Label>ASISTENTE DE VOZ</Label><Btn title={voiceActive?'DESACTIVAR ASISTENTE':'ACTIVAR ASISTENTE DE VOZ'} onPress={toggleVoice}/><Text style={{color:C.muted,fontSize:12,marginTop:8}}>{voiceActive?'Asistente activado. Puedes detenerlo cuando quieras.':'Al activarlo, RUTA CLARA AI confirma que está listo para analizar tus viajes.'}</Text></Card>
     <Card><Label>INGRESO ESTIMADO HOY</Label><Text style={{color:C.green,fontSize:32,fontWeight:'900'}}>{cop(net)}</Text><Text style={{color:C.muted,fontSize:12}}>Basada en los análisis guardados; no son datos de las plataformas.</Text></Card>
     <View style={{flexDirection:'row',gap:10}}><Card style={{flex:1}}><Label>OFERTAS</Label><Text style={{color:C.text,fontSize:25,fontWeight:'900'}}>{today.length}</Text></Card><Card style={{flex:1}}><Label>ACEPTABLES</Label><Text style={{color:C.green,fontSize:25,fontWeight:'900'}}>{today.filter(o=>o.decision==='ACEPTAR').length}</Text></Card></View>
-    <Card><Label>MODO DE FUNCIONAMIENTO</Label><View style={{flexDirection:'row',gap:8}}>{(['ASISTIDO','AUTOMÁTICO'] as Mode[]).map(m=><TouchableOpacity key={m} onPress={()=>setMode(m)} style={{flex:1,padding:12,borderRadius:12,backgroundColor:mode===m?'#16442f':C.panel2,borderWidth:1,borderColor:mode===m?C.green:C.line}}><Text style={{color:mode===m?C.green:C.text,textAlign:'center',fontWeight:'900',fontSize:12}}>{m}</Text></TouchableOpacity>)}</View><Text style={{color:C.muted,marginTop:10,fontSize:12}}>{mode==='ASISTIDO'?'Te recomienda; tú decides si aceptas o rechazas.':'Modo de simulación: durante estas pruebas no se ejecutará ninguna acción real en las aplicaciones de viajes.'}</Text>
+    <Card><Label>MODO DE FUNCIONAMIENTO</Label><View style={{flexDirection:'row',gap:8}}>{(['ASISTIDO','AUTOMÁTICO'] as Mode[]).map(m=><TouchableOpacity key={m} onPress={()=>setMode(m)} style={{flex:1,padding:12,borderRadius:12,backgroundColor:mode===m?'#16442f':C.panel2,borderWidth:1,borderColor:mode===m?C.green:C.line}}><Text style={{color:mode===m?C.green:C.text,textAlign:'center',fontWeight:'900',fontSize:12}}>{m}</Text></TouchableOpacity>)}</View><Text style={{color:C.muted,marginTop:10,fontSize:12}}>{mode==='ASISTIDO'?'Te recomienda; tú decides si aceptas o rechazas.':'Modo automático: DE leerá cada oferta de inDrive, calculará el precio y actuará solo cuando los datos y controles estén verificados.'}</Text>
     </Card>
     <Btn title="ANÁLISIS MANUAL DE PRUEBA" onPress={()=>setTab('ANALIZAR')}/><Btn title="CONFIGURAR Y ACTIVAR COPILOTO" onPress={()=>setTab('ANDROID')}/>
    </>}
