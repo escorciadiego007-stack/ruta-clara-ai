@@ -44,7 +44,7 @@ Unificar la lectura, priorización, evaluación, negociación y aceptación de o
 - Mantener el alcance inicial en inDrive.
 - Reutilizar AccessibilityService, almacenamiento y UI actuales.
 - No agregar bibliotecas pesadas, SDK de mapas, geocodificadores ni consultas de rutas externas: la distancia del pasajero se lee directamente al abrir el detalle de inDrive.
-- La distancia de recogida sirve para priorizar ofertas y aplicar el máximo configurado. El precio por kilómetro se aplica a la distancia total conducida (recogida + recorrido con el pasajero), de acuerdo con la fórmula de precio objetivo del paso 8.
+- La distancia de recogida sirve para ordenar y aplicar el máximo de recogida configurado. El precio por kilómetro se aplica a la distancia del recorrido con el pasajero; la distancia total (recogida + recorrido) se conserva para análisis de costos/rentabilidad cuando corresponda.
 - El modo asistido permanece disponible. El modo automático solo puede ejecutar aceptar/contraofertar con autorización explícita del conductor y dentro de las capacidades permitidas por Android e inDrive.
 
 ## Validación obligatoria
