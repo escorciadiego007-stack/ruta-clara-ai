@@ -285,26 +285,19 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val minimumFare = prefs.getFloat("auto_minimum_fare", 4000f).toDouble().coerceAtLeast(0.0)
     val grossPerKm = fare / km
     val net = fare.toDouble()
-    val pricing = OfferPricingPolicy.evaluate(
-      fare = fare,
-      pickupKm = pickupKm,
-      tripKm = tripKm,
-      pricePerKm = pricePerKm,
-      minimumFare = minimumFare,
-      maxPickupKm = maxPickupKm
-    )
-    val calculatedPrice = pricing.targetPrice
-    val suggestedAmount = pricing.suggestedAmount
-    val decision = when (pricing.decision) {
-      OfferPricingPolicy.Decision.ACCEPT -> "ACEPTAR"
-      OfferPricingPolicy.Decision.NEGOTIATE -> "NEGOCIAR"
-      OfferPricingPolicy.Decision.REJECT -> "RECHAZAR"
-      OfferPricingPolicy.Decision.REVIEW -> "REVISAR"
+    // El precio objetivo usa todos los kilómetros que conduce el chofer:
+    // recogida + recorrido con el pasajero. La recogida también se conserva separada
+    // para priorización y para aplicar el límite máximo configurado.
+    val calculatedPrice = max(km * pricePerKm, minimumFare)
+    // inDrive recibe importes comerciales en centenas: nunca ofertar por debajo del objetivo.\n    val suggestedAmount = (ceil(calculatedPrice / 100.0) * 100.0).toLong()
+    val decision = when {
+      pickupKm != null && pickupKm > maxPickupKm -> "RECHAZAR"
+      fare >= suggestedAmount -> "ACEPTAR"
+      else -> "NEGOCIAR"
     }
     val reason = when (decision) {
       "ACEPTAR" -> "La oferta iguala o supera el precio calculado con tu tarifa por km y mínimo por carrera."
       "NEGOCIAR" -> "La oferta está por debajo de tu precio configurado; corresponde proponer el valor calculado."
-      "REVISAR" -> "No pude verificar la distancia de recogida o algún dato necesario. No ejecutaré una acción."
       else -> "La distancia de recogida supera el máximo configurado."
     }
     val signature = pkg + "|" + fare + "|" + tripKm + "|" + minutes + "|" + (pickupKm?.toString() ?: "?")
