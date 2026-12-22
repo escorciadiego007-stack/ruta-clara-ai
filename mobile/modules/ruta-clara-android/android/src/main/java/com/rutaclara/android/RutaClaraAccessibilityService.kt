@@ -285,9 +285,10 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val minimumFare = prefs.getFloat("auto_minimum_fare", 4000f).toDouble().coerceAtLeast(0.0)
     val grossPerKm = fare / km
     val net = fare.toDouble()
-    // El precio objetivo se calcula con los kilómetros del recorrido del pasajero.
-    // La recogida se conserva separada para priorización y límites de distancia.
-    val calculatedPrice = max(tripKm * pricePerKm, minimumFare)
+    // El precio objetivo usa todos los kilómetros que conduce el chofer:
+    // recogida + recorrido con el pasajero. La recogida también se conserva separada
+    // para priorización y para aplicar el límite máximo configurado.
+    val calculatedPrice = max(km * pricePerKm, minimumFare)
     // inDrive recibe importes comerciales en centenas: nunca ofertar por debajo del objetivo.\n    val suggestedAmount = (ceil(calculatedPrice / 100.0) * 100.0).toLong()
     val decision = when {
       pickupKm != null && pickupKm > maxPickupKm -> "RECHAZAR"
