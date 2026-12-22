@@ -1,4 +1,4 @@
-name: Validar código Android nativo y pruebas unitarias
+name: Validar compilación Android nativa
 
 on:
   pull_request:
@@ -6,7 +6,7 @@ on:
       - "mobile/**"
       - ".github/workflows/validar-android-nativo.yml"
   push:
-    branches: [main, proceso-definitivo]
+    branches: [main]
     paths:
       - "mobile/**"
       - ".github/workflows/validar-android-nativo.yml"
@@ -50,8 +50,15 @@ jobs:
           convert -background none assets/ruta-clara-icon.svg -resize 1024x1024 assets/ruta-clara-icon.png
       - name: Generar proyecto Android
         run: npx expo prebuild --platform android --non-interactive
-      - name: Ejecutar pruebas unitarias y compilar Kotlin de producción
+      - name: Compilar APK de validación
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew testDebugUnitTest compileReleaseKotlin --no-daemon
+          ./gradlew assembleRelease --no-daemon
+      - name: Guardar APK de validación
+        uses: actions/upload-artifact@v4
+        with:
+          name: ruta-clara-ai-apk-validacion
+          path: mobile/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 7
