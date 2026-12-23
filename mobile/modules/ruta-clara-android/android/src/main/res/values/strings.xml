@@ -1,3 +1,3 @@
 <resources>
-  <string name="ruta_clara_accessibility_description">Cuando el conductor activa RUTA CLARA AI, lee el contenido visible de las ofertas únicamente en Uber Driver, DiDi e inDrive. La lectura se detiene al pausar o desactivar el copiloto.</string>
+  <string name="ruta_clara_accessibility_description">Cuando el conductor activa RUTA CLARA AI, lee el contenido visible de las ofertas únicamente en Uber Driver, DiDi e inDrive. Usa el árbol de accesibilidad y OCR local de respaldo cuando sea necesario. La lectura se detiene al pausar o desactivar el copiloto.</string>
 </resources>
