@@ -194,8 +194,10 @@ class RutaClaraOverlayService : Service() {
     val autoState = prefs.getString("last_auto_action_state", "") ?: ""
     statusView?.text=when {
       !active -> "●  DESACTIVADO"
+      autoState == "ACCEPT_UNVERIFIED" -> "●  CONFIRMA LA ACEPTACIÓN"
       paused -> "●  EN PAUSA"
       autoState == "COUNTEROFFER_SELECTED" -> "●  PRECIO SUGERIDO SELECCIONADO"
+      autoState == "COUNTEROFFER_SENT" -> "●  CONTRAOFERTA ENVIADA"
       autoState == "COUNTEROFFER_ACCEPTED" -> "●  CONTRAOFERTA ACEPTADA"
       autoState == "ACCEPT_SENT" -> "●  VERIFICANDO ACEPTACIÓN"
       autoState == "ACCEPT_CONFIRMED" -> "●  CARRERA ACEPTADA"
@@ -211,7 +213,9 @@ class RutaClaraOverlayService : Service() {
     val decision=if(offerIsFresh) prefs.getString("last_offer_recommendation","") ?: "" else ""
     recommendationView?.text=when {
       paused -> "Estoy en pausa"
-      autoState == "COUNTEROFFER_SELECTED" -> "Precio sugerido seleccionado. Verificando el envío y la respuesta."
+      autoState == "ACCEPT_UNVERIFIED" -> "No pude verificar la aceptación. El copiloto quedó en pausa para evitar repetir la acción. Revisa la aplicación y pulsa REANUDAR cuando confirmes el estado."
+      autoState == "COUNTEROFFER_SELECTED" -> "Precio sugerido seleccionado. Preparando el envío de la contraoferta."
+      autoState == "COUNTEROFFER_SENT" -> "Contraoferta enviada. Esperando la respuesta del pasajero."
       autoState == "COUNTEROFFER_ACCEPTED" -> "El pasajero aceptó la contraoferta."
       autoState == "ACCEPT_SENT" -> "Verificando que inDrive confirmó la aceptación."
       autoState == "ACCEPT_CONFIRMED" -> "Carrera aceptada y confirmada."
@@ -229,6 +233,7 @@ class RutaClaraOverlayService : Service() {
     val net=prefs.getLong("last_offer_net",0L)
     val reason=if(offerIsFresh) prefs.getString("last_offer_reason","") ?: "" else ""
     detailView?.text=when {
+      autoState == "ACCEPT_UNVERIFIED" -> "No se confirmó la aceptación. Verifica el viaje en la app antes de reanudar."
       paused -> "Lectura detenida. Toca REANUDAR cuando quieras continuar."
       !offerIsFresh -> "Esperando una oferta visible en Uber Driver, DiDi o inDrive. Revisa que el permiso de accesibilidad esté activo."
       fare>0L && totalKm<=0.0 -> "Precio detectado: COP "+fare+
