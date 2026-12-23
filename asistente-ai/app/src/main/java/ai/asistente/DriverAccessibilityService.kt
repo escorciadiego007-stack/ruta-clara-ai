@@ -3,10 +3,11 @@ package ai.asistente
 import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import java.util.ArrayDeque
 
 /**
  * Reads visible text from explicitly allowed driver apps.
- * This stage is intentionally read-only: no gestures, clicks, overlays or trip actions.
+ * This stage remains read-only: it does not perform gestures or trip actions.
  */
 class DriverAccessibilityService : AccessibilityService() {
     companion object {
@@ -44,27 +45,30 @@ class DriverAccessibilityService : AccessibilityService() {
             }
         }.take(MAX_CAPTURE_CHARS)
 
-        OfferTextParser.parse(packageName, visibleText)?.let { latestOffer = it }
+        // Replace the previous snapshot on every event from the active driver app.
+        // This prevents an old offer from remaining on screen after the offer changes.
+        latestOffer = OfferTextParser.parse(packageName, visibleText)
     }
 
     private fun readVisibleNodes(root: AccessibilityNodeInfo): String {
         val output = StringBuilder()
-        val stack = ArrayDeque<AccessibilityNodeInfo>()
-        stack.add(root)
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.addLast(root)
         var visited = 0
 
-        while (stack.isNotEmpty() && visited < MAX_NODES && output.length < MAX_CAPTURE_CHARS) {
-            val node = stack.removeLast()
+        while (queue.isNotEmpty() && visited < MAX_NODES && output.length < MAX_CAPTURE_CHARS) {
+            val node = queue.removeFirst()
             visited++
-            node.text?.toString()?.takeIf { it.isNotBlank() }?.let {
-                output.append(it).append(' ')
+            node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                output.append(it).append('\n')
             }
-            node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let {
-                output.append(it).append(' ')
+            node.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                output.append(it).append('\n')
             }
             for (index in 0 until node.childCount) {
-                node.getChild(index)?.let { stack.add(it) }
+                node.getChild(index)?.let(queue::addLast)
             }
+            @Suppress("DEPRECATION")
             node.recycle()
         }
         return output.toString()
@@ -74,7 +78,7 @@ class DriverAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         isConnected = false
+        latestOffer = null
         super.onDestroy()
     }
-
 }
