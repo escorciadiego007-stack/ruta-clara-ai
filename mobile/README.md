@@ -16,3 +16,7 @@ Esta base no lee ofertas de Uber, DiDi o inDrive, no acepta viajes y no implemen
 ## Generar APK de prueba
 
 En GitHub, el flujo `Construir APK Android` genera un APK de prueba automáticamente al cambiar archivos de `mobile/` o al ejecutarlo manualmente desde la pestaña Acciones. Si termina correctamente, descarga el artefacto `ruta-clara-ai-apk`. El archivo es de prueba y debe instalarse y validarse en un dispositivo antes de distribuirlo.
+
+## Compilación gratuita DE
+
+Esta rama `de-automatizacion-indrive` compila el APK de prueba mediante GitHub Actions. El artefacto se publica en la ejecución del flujo `Construir APK Android` y no requiere cuenta de Google Play.
