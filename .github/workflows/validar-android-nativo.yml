@@ -6,7 +6,7 @@ on:
       - "mobile/**"
       - ".github/workflows/validar-android-nativo.yml"
   push:
-    branches: [main, "feature/cola-ofertas-de-icono-de", "feature/de-lectura-pantalla-automatizacion"]
+    branches: [main, "feature/cola-ofertas-de-icono-de", "feature/de-lectura-pantalla-automatizacion", "feature/lectura-pantalla-con-automatizacion", "feature/modo-automatico-integrado-de"]
     paths:
       - "mobile/**"
       - ".github/workflows/validar-android-nativo.yml"
