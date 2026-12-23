@@ -310,7 +310,11 @@ class RutaClaraOverlayService : Service() {
     prefs.edit().putBoolean("copilot_paused",false).apply(); refreshPanelText()
   }
   private fun deactivate() {
-    prefs.edit().putBoolean("copilot_active",false).putBoolean("copilot_paused",false).remove("lastScreenText").remove("lastScreenPackage").apply()
+    prefs.edit().putBoolean("copilot_active",false).putBoolean("copilot_paused",false)
+      .remove("lastScreenText").remove("lastScreenPackage")
+      .remove("last_auto_action_signature").remove("last_auto_action_state")
+      .remove("last_auto_opened_card").putLong("last_offer_analyzed_at",0L)
+      .remove("last_offer_screen_hash").apply()
     stopSelf()
   }
   override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
