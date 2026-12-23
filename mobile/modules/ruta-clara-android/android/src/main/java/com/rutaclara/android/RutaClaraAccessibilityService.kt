@@ -261,7 +261,19 @@ class RutaClaraAccessibilityService : AccessibilityService() {
         prefs.edit().putString("current_offer_candidate_hash", fingerprint(clean(cards.single().second)))
           .putInt("current_offer_candidate_position", cards.single().first)
           .putBoolean("last_offer_is_detail", isDetail).apply()
-        evaluateOfferCard(pkg, cards.single().second)
+        // En la pantalla de detalle de inDrive, la tarjeta y el mapa son ramas
+        // distintas del árbol de accesibilidad. Analizar solo la tarjeta pierde la
+        // distancia A→B que aparece sobre el mapa (por ejemplo, 1,5 km).
+        // Si la pantalla completa contiene un único precio y al menos dos distancias,
+        // unir ambos bloques para clasificar "~8,2 km" como recogida y "1,5 km"
+        // como recorrido. Si no se cumplen esas condiciones, conservar el análisis
+        // aislado para no mezclar ofertas ni datos de otras tarjetas.
+        val screenFareCount = offerFareRegex.findAll(captured).count()
+        val screenDistanceCount = offerDistanceRegex.findAll(captured).count()
+        val analysisText = if (
+          isDetail && screenFareCount == 1 && screenDistanceCount >= 2
+        ) captured else cards.single().second
+        evaluateOfferCard(pkg, analysisText)
         if (!isDetail || priorQueueCount <= 1) saveSingleOfferQueue()
         prefs.edit().putInt("last_visible_offer_count", 1).apply()
         if (isDetail && prefs.getBoolean("automatic_execution_enabled", false)) {
