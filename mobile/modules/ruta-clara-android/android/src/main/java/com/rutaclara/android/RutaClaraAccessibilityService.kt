@@ -607,11 +607,6 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       pickups.add(trips.removeAt(0))
     }
     val pickupKm = pickups.singleOrNull()
-    val pickupWasEstimated = pickupKm == null
-    // Si no se identifica la recogida, mostrar un cálculo provisional usando el
-    // recorrido visible, pero forzar REVISAR y bloquear cualquier acción automática.
-    // Si la recogida no aparece claramente en la pantalla, el cálculo será provisional
-    // y la decisión quedará en REVISAR: nunca se acepta automáticamente con ese dato ausente.
     if (trips.size != 1) {
       storeWaitingOffer(pkg, fare, (pickupKm ?: -1.0).toFloat(),
         if (trips.isEmpty()) "Detecté el precio y la recogida, pero no la distancia del recorrido. ESPERAR / CONFIRMAR."
@@ -634,39 +629,28 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       minuteMatches.size == 1 -> minuteMatches[0].groupValues[1].toIntOrNull() ?: 0
       else -> 0
     }
-    val minimumPerKm = prefs.getFloat("auto_minimum_per_km", 2500f).toDouble()
-    val fuelPrice = prefs.getFloat("auto_fuel_price", 15000f).toDouble()
-    val kmPerLiter = prefs.getFloat("auto_km_per_liter", 35f).toDouble().coerceAtLeast(0.1)
-    val maintenance = prefs.getFloat("auto_maintenance_per_km", 350f).toDouble()
-    val otherCosts = prefs.getFloat("auto_other_costs_per_km", 100f).toDouble()
-    val targetPerHour = prefs.getFloat("auto_target_per_hour", 18000f).toDouble()
-    val totalKm = tripKm + (pickupKm ?: 0.0)
+    val policy = RutaClaraPolicy(
+      minimumPerKm = prefs.getFloat("auto_minimum_per_km", 2500f).toDouble(),
+      fuelPrice = prefs.getFloat("auto_fuel_price", 15000f).toDouble(),
+      kmPerLiter = prefs.getFloat("auto_km_per_liter", 35f).toDouble(),
+      maintenancePerKm = prefs.getFloat("auto_maintenance_per_km", 350f).toDouble(),
+      otherCostsPerKm = prefs.getFloat("auto_other_costs_per_km", 100f).toDouble(),
+      targetNetPerHour = prefs.getFloat("auto_target_per_hour", 18000f).toDouble(),
+      maxPickupDistanceKm = prefs.getFloat("auto_max_pickup_distance_km", 5f).toDouble()
+    )
+    val evaluation = RutaClaraDecisionEngine.evaluate(fare, tripKm, pickupKm, minutes, policy)
+    val totalKm = evaluation.totalKm
     if (totalKm <= 0.0) {
       storeWaitingOffer(pkg, fare, (pickupKm ?: -1.0).toFloat(), "La distancia total no es válida. ESPERAR / CONFIRMAR.")
       return
     }
-    val grossPerKm = fare / totalKm
-    val costPerKm = fuelPrice / kmPerLiter + maintenance + otherCosts
-    val net = fare - costPerKm * totalKm
-    val netPerHour = if (minutes > 0) net / (minutes / 60.0) else 0.0
-    val maxPickupKm = prefs.getFloat("auto_max_pickup_distance_km", 5f).toDouble().coerceAtLeast(0.0)
-    val decision = when {
-      pickupWasEstimated -> "REVISAR"
-      pickupKm != null && pickupKm > maxPickupKm -> "RECHAZAR"
-      grossPerKm < minimumPerKm || net <= 0 -> "RECHAZAR"
-      minutes <= 0 -> "REVISAR"
-      netPerHour >= targetPerHour -> "ACEPTAR"
-      else -> "REVISAR"
-    }
-    val reason = when (decision) {
-      "ACEPTAR" -> "La tarifa por kilómetro total y la ganancia estimada superan tus límites."
-      "REVISAR" -> if (pickupWasEstimated) "Evaluación provisional: no se detectó la distancia de recogida; se calculó con la distancia visible." else "Faltan datos o la oferta no supera con claridad tus límites."
-      "RECHAZAR" -> if (pickupKm != null && pickupKm > maxPickupKm) "La recogida está a %.1f km y supera tu máximo de %.1f km.".format(Locale("es", "CO"), pickupKm, maxPickupKm) else "La tarifa o la ganancia neta estimada están por debajo de tus límites."
-      else -> "Faltan datos o la oferta no supera con claridad tus límites."
-    }
-    val candidatePosition = prefs.getInt("current_offer_candidate_position", -1)
-    val signature = "$pkg|$fare|$tripKm|$minutes|${pickupKm ?: "?"}|$candidatePosition|${fingerprint(clean(text))}|$decision|${reason.hashCode()}"
-    val suggestedAmount = ceil(max(minimumPerKm, costPerKm + if (minutes > 0) targetPerHour * (minutes / 60.0) / totalKm else minimumPerKm) * totalKm / 1000.0).toLong() * 1000L
+    val grossPerKm = evaluation.grossPerKm
+    val costPerKm = evaluation.costPerKm
+    val net = evaluation.estimatedNet
+    val netPerHour = evaluation.netPerHour
+    val decision = evaluation.decision
+    val reason = evaluation.reason
+    val suggestedAmount = evaluation.suggestedAmount
     val previousOfferSignature = prefs.getString("last_offer_signature", "") ?: ""
     if (previousOfferSignature != signature) prefs.edit().putString("last_auto_action_state", "").apply()
     prefs.edit().putString("last_offer_signature", signature)
