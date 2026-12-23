@@ -886,6 +886,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
   override fun onInterrupt() {}
   override fun onDestroy() {
     automationHandler.removeCallbacksAndMessages(null)
+    try { textRecognizer.close() } catch (_: Exception) { }
     if (activeService === this) activeService = null
     super.onDestroy()
   }
