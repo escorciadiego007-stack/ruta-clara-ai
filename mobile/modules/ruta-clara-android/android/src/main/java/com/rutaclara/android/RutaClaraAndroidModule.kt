@@ -221,6 +221,11 @@ class RutaClaraAndroidModule : Module() {
         // pero el conductor no tiene que reconfigurar el modo en cada activación.
         .remove("lastScreenText")
         .remove("lastScreenPackage")
+        .remove("last_auto_action_signature")
+        .remove("last_auto_action_state")
+        .remove("last_auto_opened_card")
+        .putLong("last_offer_analyzed_at", 0L)
+        .remove("last_offer_screen_hash")
         .apply()
       context.stopService(Intent(context, RutaClaraOverlayService::class.java))
       true
