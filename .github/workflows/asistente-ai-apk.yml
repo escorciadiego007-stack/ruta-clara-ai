@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/asistente-ai-foundation
+      - feature/asistente-ai-lectura-ofertas
     paths:
       - "asistente-ai/**"
       - ".github/workflows/asistente-ai-apk.yml"
