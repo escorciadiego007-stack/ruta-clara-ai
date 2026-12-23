@@ -231,7 +231,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       return
     }
     if (prefs.getBoolean("automatic_execution_enabled", false) &&
-      autoState in setOf("COUNTEROFFER_SELECTED", "COUNTEROFFER_SENT", "ACCEPT_SENT")) {
+      autoState in setOf("COUNTEROFFER_SELECTED", "COUNTEROFFER_SENT", "ACCEPT_SENT", "ACCEPT_UNVERIFIED")) {
       if (accepted) {
         prefs.edit().putString("last_auto_action_state",
           if (autoState.startsWith("COUNTEROFFER")) "COUNTEROFFER_ACCEPTED" else "ACCEPT_CONFIRMED")
