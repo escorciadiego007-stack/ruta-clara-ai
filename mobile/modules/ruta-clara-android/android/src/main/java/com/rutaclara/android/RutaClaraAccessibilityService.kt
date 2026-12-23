@@ -8,6 +8,11 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.graphics.Rect
+import android.graphics.Bitmap
+import android.view.Display
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import org.json.JSONArray
 import org.json.JSONObject
 import android.view.accessibility.AccessibilityEvent
@@ -28,6 +33,8 @@ class RutaClaraAccessibilityService : AccessibilityService() {
   private val prefs by lazy { getSharedPreferences("ruta_clara_notifications", MODE_PRIVATE) }
   private val automationHandler = Handler(Looper.getMainLooper())
   @Volatile private var automationActionRunning = false
+  @Volatile private var ocrCaptureRunning = false
+  private val textRecognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
 
   companion object {
     @Volatile private var activeService: RutaClaraAccessibilityService? = null
@@ -192,7 +199,13 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val text = StringBuilder()
     collectVisibleText(root, text, 0)
     val captured = text.toString().trim().take(7000)
-    if (captured.isBlank()) return
+    if (captured.isBlank()) {
+      requestOcrFallback(pkg)
+      return
+    }
+    val visibleFareCount = offerFareRegex.findAll(captured).count()
+    val visibleDistanceCount = offerDistanceRegex.findAll(captured).count()
+    if (visibleFareCount == 1 && visibleDistanceCount < 2) requestOcrFallback(pkg)
 
     prefs.edit().putString("lastScreenPackage", pkg).putString("lastScreenText", captured)
       .putString("last_offer_screen_hash", fingerprint(pkg + "|" + clean(captured)))
@@ -312,6 +325,80 @@ class RutaClaraAccessibilityService : AccessibilityService() {
           }
         }
       }
+    }
+    sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
+  }
+
+
+  /** Captura la ventana de la app y ejecuta OCR local solo cuando el árbol no expone los datos necesarios. */
+  private fun requestOcrFallback(pkg: String) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || ocrCaptureRunning) return
+    val now = System.currentTimeMillis()
+    if (now - prefs.getLong("last_ocr_capture_at", 0L) < 1500L) return
+    val root = rootInActiveWindow ?: return
+    if (root.packageName?.toString() != pkg || pkg !in supportedPackages) return
+    ocrCaptureRunning = true
+    prefs.edit().putLong("last_ocr_capture_at", now).apply()
+    val callback = object : AccessibilityService.TakeScreenshotCallback() {
+      override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
+        var hardwareBitmap: Bitmap? = null
+        var softwareBitmap: Bitmap? = null
+        try {
+          val buffer = screenshot.hardwareBuffer
+          hardwareBitmap = Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)
+          buffer.close()
+          softwareBitmap = hardwareBitmap?.copy(Bitmap.Config.ARGB_8888, false)
+          hardwareBitmap?.recycle()
+          hardwareBitmap = null
+          val bitmap = softwareBitmap ?: run { ocrCaptureRunning = false; return }
+          val image = InputImage.fromBitmap(bitmap, 0)
+          textRecognizer.process(image)
+            .addOnSuccessListener { result -> analyzeOcrFallback(pkg, result.text) }
+            .addOnFailureListener { }
+            .addOnCompleteListener {
+              try { bitmap.recycle() } catch (_: Exception) { }
+              ocrCaptureRunning = false
+            }
+        } catch (_: Exception) {
+          try { hardwareBitmap?.recycle() } catch (_: Exception) { }
+          try { softwareBitmap?.recycle() } catch (_: Exception) { }
+          ocrCaptureRunning = false
+        }
+      }
+      override fun onFailure(errorCode: Int) { ocrCaptureRunning = false }
+    }
+    try {
+      if (Build.VERSION.SDK_INT >= 34) takeScreenshotOfWindow(root.windowId, mainExecutor, callback)
+      else takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, callback)
+    } catch (_: Exception) { ocrCaptureRunning = false }
+  }
+
+  /** OCR es respaldo: solo procesa una oferta inequívoca y mantiene el árbol como referencia para verificar clics. */
+  private fun analyzeOcrFallback(pkg: String, ocrText: String) {
+    if (!prefs.getBoolean("copilot_active", false) || prefs.getBoolean("copilot_paused", false)) return
+    val root = rootInActiveWindow ?: return
+    if (root.packageName?.toString() != pkg || pkg !in supportedPackages) return
+    val text = ocrText.replace('\u00A0', ' ').replace('\u202F', ' ')
+      .replace(Regex("\\s+"), " ").trim().take(7000)
+    val fares = offerFareRegex.findAll(text).count()
+    val distances = offerDistanceRegex.findAll(text).count()
+    val treeText = StringBuilder().also { collectVisibleText(root, it, 0) }.toString().trim().take(7000)
+    prefs.edit().putString("lastScreenPackage", pkg).putString("lastScreenText", treeText)
+      .putString("last_offer_screen_hash", fingerprint(pkg + "|" + clean(treeText)))
+      .putLong("lastScreenAt", System.currentTimeMillis()).apply()
+    when {
+      fares == 1 && distances >= 1 -> {
+        val normalized = clean(text)
+        val hasDestination = normalized.contains("destino") || normalized.contains("llegada")
+        val hasPickup = normalized.contains("recogida") || normalized.contains("origen")
+        val isDetail = hasDestination && (hasPickup || normalized.contains("solicitud de viaje") || normalized.contains("detalle del viaje"))
+        prefs.edit().putString("current_offer_candidate_hash", fingerprint(clean(text)))
+          .putInt("current_offer_candidate_position", -1)
+          .putBoolean("last_offer_is_detail", isDetail).apply()
+        evaluateOfferCard(pkg, text)
+        if (isDetail && prefs.getBoolean("automatic_execution_enabled", false)) runAutomaticDecision(root)
+      }
+      fares > 1 -> storeWaitingOffer(pkg, 0L, -1f, "OCR detectó varias ofertas en pantalla. Abre una sola oferta para analizarla.")
     }
     sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
   }
