@@ -505,7 +505,13 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       pickups.isEmpty() && trips.size == 2) {
       pickups.add(trips.removeAt(0))
     }
-    val pickupKm = pickups.singleOrNull()
+    val pickupWasEstimated = pkg == "sinet.startup.inDriver" &&
+      prefs.getBoolean("last_offer_is_detail", false) &&
+      pickups.isEmpty() && trips.size == 1
+    // Si el detalle solo expone una distancia sin etiqueta, usarla como recorrido
+    // provisional para que DE pueda calcular y mostrar una evaluación orientativa.
+    // La recogida queda en cero provisional y la recomendación se fuerza a REVISAR.
+    val pickupKm = pickups.singleOrNull() ?: if (pickupWasEstimated) 0.0 else null
     if (pkg == "sinet.startup.inDriver" && pickupKm == null) {
       storeWaitingOffer(pkg, fare, -1f, "No identifiqué la distancia de recogida. ESPERAR / CONFIRMAR.")
       return
@@ -549,6 +555,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val netPerHour = if (minutes > 0) net / (minutes / 60.0) else 0.0
     val maxPickupKm = prefs.getFloat("auto_max_pickup_distance_km", 5f).toDouble().coerceAtLeast(0.0)
     val decision = when {
+      pickupWasEstimated -> "REVISAR"
       pickupKm != null && pickupKm > maxPickupKm -> "RECHAZAR"
       grossPerKm < minimumPerKm || net <= 0 -> "RECHAZAR"
       minutes <= 0 -> "REVISAR"
@@ -557,6 +564,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     }
     val reason = when (decision) {
       "ACEPTAR" -> "La tarifa por kilómetro total y la ganancia estimada superan tus límites."
+      "REVISAR" -> if (pickupWasEstimated) "Evaluación provisional: no se detectó la distancia de recogida; se calculó con la distancia visible." else "Faltan datos o la oferta no supera con claridad tus límites."
       "RECHAZAR" -> if (pickupKm != null && pickupKm > maxPickupKm) "La recogida está a %.1f km y supera tu máximo de %.1f km.".format(Locale("es", "CO"), pickupKm, maxPickupKm) else "La tarifa o la ganancia neta estimada están por debajo de tus límites."
       else -> "Faltan datos o la oferta no supera con claridad tus límites."
     }
