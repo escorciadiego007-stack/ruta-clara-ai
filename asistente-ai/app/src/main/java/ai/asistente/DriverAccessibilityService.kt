@@ -18,6 +18,9 @@ class DriverAccessibilityService : AccessibilityService() {
         var latestOffer: OfferSnapshot? = null
             private set
 
+        private const val MAX_NODES = 180
+        private const val MAX_CAPTURE_CHARS = 6000
+
         private val allowedPackages = setOf(
             "sinet.startup.inDriver",
             "com.ubercab.driver",
@@ -38,7 +41,6 @@ class DriverAccessibilityService : AccessibilityService() {
             event.text.forEach { append(it).append(' ') }
             rootInActiveWindow?.let { root ->
                 append(readVisibleNodes(root))
-                root.recycle()
             }
         }.take(MAX_CAPTURE_CHARS)
 
@@ -75,8 +77,4 @@ class DriverAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    private companion object Limits {
-        const val MAX_NODES = 180
-        const val MAX_CAPTURE_CHARS = 6000
-    }
 }
