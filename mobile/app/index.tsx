@@ -142,6 +142,16 @@ export default function Home() {
   try{await saveAutomationConfig(automaticExecution);await RutaClaraAndroid.activateCopilot();await refreshAndroid();Alert.alert('RUTA CLARA AI activada','El flotante permanecerá disponible al salir de esta aplicación y leerá ofertas en las aplicaciones de conducción autorizadas.');}
   catch(e){Alert.alert('No se pudo activar',String(e));await refreshAndroid();}
  }
+ async function quickActivateCopilot(){
+  if(!RutaClaraAndroid)return;
+  if(!automationConfigLoaded){Alert.alert('Espera un momento','RUTA CLARA está cargando tus preferencias de funcionamiento.');return;}
+  try{
+   const p:AndroidPermissions=await RutaClaraAndroid.getPermissionStatus();
+   setAndroidPermissions(p);
+   if(!p.accessibility||!p.overlay){setTab('ANDROID');Alert.alert('Faltan permisos','Autoriza primero Lectura de pantalla y Ventana flotante. Después podrás activar el copiloto desde aquí.');return;}
+   await activateCopilot();
+  }catch(e){Alert.alert('No se pudo activar',String(e));}
+ }
  async function pauseCopilot(){
   if(!RutaClaraAndroid)return;
   try{await RutaClaraAndroid.pauseCopilot();await refreshAndroid();}
@@ -157,6 +167,7 @@ export default function Home() {
   try{await RutaClaraAndroid.deactivateCopilot();await refreshAndroid();Alert.alert('Copiloto desactivado','La lectura de pantalla y el flotante se han detenido.');}
   catch(e){Alert.alert('No se pudo desactivar',String(e));}
  }
+ useEffect(()=>{if(Platform.OS==='android')void refreshAndroid();},[]);
  useEffect(()=>{
   if(tab==='ANDROID')void refreshAndroid();
  },[tab]);
@@ -218,7 +229,7 @@ export default function Home() {
     <Card><Label>GANANCIA NETA ESTIMADA HOY</Label><Text style={{color:C.green,fontSize:32,fontWeight:'900'}}>{cop(net)}</Text><Text style={{color:C.muted,fontSize:12}}>Basada en los análisis guardados; no son datos de las plataformas.</Text></Card>
     <View style={{flexDirection:'row',gap:10}}><Card style={{flex:1}}><Label>OFERTAS</Label><Text style={{color:C.text,fontSize:25,fontWeight:'900'}}>{today.length}</Text></Card><Card style={{flex:1}}><Label>ACEPTABLES</Label><Text style={{color:C.green,fontSize:25,fontWeight:'900'}}>{today.filter(o=>o.decision==='ACEPTAR').length}</Text></Card></View>
     <Card><Label>MODO DE FUNCIONAMIENTO</Label><View style={{padding:12,borderRadius:12,backgroundColor:'#16442f',borderWidth:1,borderColor:C.green}}><Text style={{color:C.green,textAlign:'center',fontWeight:'900',fontSize:13}}>{mode==='AUTOMÁTICO'?'MODO AUTOMÁTICO CONFIGURADO':'MODO ASISTIDO ACTIVO'}</Text></View><Text style={{color:C.muted,marginTop:10,fontSize:12}}>{mode==='AUTOMÁTICO'?'El copiloto recorre las ofertas visibles en Uber Driver, DiDi e inDrive. Solo ejecuta acciones cuando identifica datos suficientes y un control único compatible; si falta información, se detiene para revisión.':'El copiloto lee y calcula las ofertas, y te recomienda aceptar, rechazar o revisar. Tú confirmas manualmente cualquier acción.'}</Text></Card>
-    <Btn title="ANÁLISIS MANUAL DE PRUEBA" onPress={()=>setTab('ANALIZAR')}/><Btn title="CONFIGURAR Y ACTIVAR COPILOTO" onPress={()=>setTab('ANDROID')}/>
+    <Btn title="ANÁLISIS MANUAL DE PRUEBA" onPress={()=>setTab('ANALIZAR')}/><Btn title={!copilotActive?"ACTIVAR COPILOTO":copilotPaused?"REANUDAR COPILOTO":"CONTROLES DEL COPILOTO"} onPress={()=>{if(!copilotActive)void quickActivateCopilot();else if(copilotPaused)void resumeCopilot();else setTab('ANDROID');}}/>
    </>}
    {tab==='ANALIZAR'&&<><Text style={{color:C.text,fontSize:21,fontWeight:'900',marginBottom:6}}>Análisis manual de prueba</Text><Text style={{color:C.amber,fontSize:12,marginBottom:12}}>Esta pantalla no busca viajes ni lee ofertas reales. Sirve únicamente para probar cálculos ingresando datos manualmente.</Text><Card><Field label="APLICACIÓN DE VIAJES" value={platform} onChange={setPlatform}/><Field label="ORIGEN" value={origin} onChange={setOrigin}/><Field label="DESTINO" value={destination} onChange={setDestination}/><Field label="VALOR OFRECIDO" value={fare} onChange={setFare} keyboardType="numeric" suffix="COP"/><Field label="DISTANCIA HASTA LA RECOGIDA" value={pickupKm} onChange={setPickupKm} keyboardType="decimal-pad" suffix="km"/><Field label="DISTANCIA DEL RECORRIDO" value={km} onChange={setKm} keyboardType="decimal-pad" suffix="km"/><Text style={{color:C.green,fontWeight:'900',marginTop:4}}>DISTANCIA TOTAL: {result.totalKm.toFixed(2)} km</Text><Field label="DURACIÓN ESTIMADA" value={minutes} onChange={setMinutes} keyboardType="numeric" suffix="min"/></Card><Card><Label>RESULTADO DEL ANÁLISIS</Label><Text style={{fontSize:25,fontWeight:'900',color:result.decision==='ACEPTAR'?C.green:result.decision==='RECHAZAR'?C.red:C.amber}}>{result.decision}</Text><Text style={{color:C.muted,marginTop:6}}>{result.reason}</Text><View style={{height:1,backgroundColor:C.line,marginVertical:14}}/>{[['Distancia de recogida',result.pickupKm.toFixed(2)+' km'],['Distancia del recorrido',result.tripKm.toFixed(2)+' km'],['Distancia total',result.totalKm.toFixed(2)+' km'],['Ingreso bruto por km total',cop(result.grossPerKm)],['Costo estimado por km',cop(result.costPerKm)],['Ganancia neta estimada',cop(result.estimatedNet)],['Ganancia neta por km',cop(result.netPerKm)],['Ganancia neta por hora',cop(result.netPerHour)]].map(([label,value])=><View key={label} style={{flexDirection:'row',justifyContent:'space-between',marginVertical:6}}><Text style={{color:C.muted,fontSize:12}}>{label}</Text><Text style={{color:C.text,fontWeight:'800'}}>{value}</Text></View>)}<Btn title="GUARDAR ANÁLISIS" onPress={analyze}/></Card></>}
    {tab==='ANDROID'&&<><Text style={{color:C.text,fontSize:21,fontWeight:'900',marginBottom:6}}>Conexión con Android</Text><Text style={{color:C.muted,fontSize:12,marginBottom:12}}>Autoriza cada función desde Android. Puedes revocar los permisos cuando quieras.</Text>
