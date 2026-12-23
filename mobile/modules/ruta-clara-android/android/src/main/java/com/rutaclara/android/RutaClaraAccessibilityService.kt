@@ -256,8 +256,9 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       cards.size == 1 -> {
         val priorQueueCount = prefs.getInt("last_offer_queue_count", 0)
         val normalizedScreen = clean(captured)
-        val isDetail = normalizedScreen.contains("solicitud de viaje") &&
-          (normalizedScreen.contains("destino") || normalizedScreen.contains("llegada"))
+        val hasDestination = normalizedScreen.contains("destino") || normalizedScreen.contains("llegada")
+        val hasPickup = normalizedScreen.contains("recogida") || normalizedScreen.contains("origen")
+        val isDetail = hasDestination && (hasPickup || normalizedScreen.contains("solicitud de viaje") || normalizedScreen.contains("detalle del viaje"))
         prefs.edit().putString("current_offer_candidate_hash", fingerprint(clean(cards.single().second)))
           .putInt("current_offer_candidate_position", cards.single().first)
           .putBoolean("last_offer_is_detail", isDetail).apply()
@@ -292,8 +293,9 @@ class RutaClaraAccessibilityService : AccessibilityService() {
         when {
           screenFareCount == 1 && screenDistanceCount >= 1 -> {
             prefs.edit().putString("current_offer_candidate_hash", fingerprint(clean(screenText))).putInt("current_offer_candidate_position", -1).apply()
-            val isDetail = clean(screenText).contains("solicitud de viaje") &&
-              clean(screenText).contains("destino")
+            val normalized = clean(screenText)
+            val isDetail = (normalized.contains("destino") || normalized.contains("llegada")) &&
+              (normalized.contains("recogida") || normalized.contains("origen") || normalized.contains("solicitud de viaje") || normalized.contains("detalle del viaje"))
             prefs.edit().putBoolean("last_offer_is_detail", isDetail).apply()
             evaluateOfferCard(pkg, screenText)
             if (!isDetail || prefs.getInt("last_offer_queue_count", 0) <= 1) saveSingleOfferQueue()
@@ -505,11 +507,10 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       pickups.isEmpty() && trips.size == 2) {
       pickups.add(trips.removeAt(0))
     }
+    val pickupKm = pickups.singleOrNull()
     val pickupWasEstimated = pickupKm == null
-    // Si el detalle solo expone una distancia sin etiqueta, usarla como recorrido
-    // provisional para que DE pueda calcular y mostrar una evaluación orientativa.
-    // La recogida queda en cero provisional y la recomendación se fuerza a REVISAR.
-    val pickupKm = pickups.singleOrNull() ?: if (pickupWasEstimated) 0.0 else null
+    // Si no se identifica la recogida, mostrar un cálculo provisional usando el
+    // recorrido visible, pero forzar REVISAR y bloquear cualquier acción automática.
     // Si la recogida no aparece claramente en la pantalla, el cálculo será provisional
     // y la decisión quedará en REVISAR: nunca se acepta automáticamente con ese dato ausente.
     if (trips.size != 1) {
