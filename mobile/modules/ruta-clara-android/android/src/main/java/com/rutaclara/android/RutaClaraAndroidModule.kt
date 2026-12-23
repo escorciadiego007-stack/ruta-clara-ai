@@ -217,7 +217,8 @@ class RutaClaraAndroidModule : Module() {
       context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE).edit()
         .putBoolean("copilot_active", false)
         .putBoolean("copilot_paused", false)
-        .putBoolean("automatic_execution_enabled", false)
+        // Conserva la preferencia de modo automático: el copiloto queda apagado,
+        // pero el conductor no tiene que reconfigurar el modo en cada activación.
         .remove("lastScreenText")
         .remove("lastScreenPackage")
         .apply()
