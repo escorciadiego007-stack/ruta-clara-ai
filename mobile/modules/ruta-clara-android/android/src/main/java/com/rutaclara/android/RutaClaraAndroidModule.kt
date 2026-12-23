@@ -102,6 +102,17 @@ class RutaClaraAndroidModule : Module() {
       }
     }
 
+    AsyncFunction("openDriverApp") { packageName: String ->
+      val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
+      val allowedPackages = setOf("sinet.startup.inDriver", "com.ubercab.driver", "com.didiglobal.driver")
+      if (packageName !in allowedPackages) throw Exception("Aplicación de conducción no autorizada")
+      val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
+        ?: throw Exception("No encontré la aplicación instalada. Instala o actualiza inDrive y vuelve a intentarlo.")
+      launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      context.startActivity(launchIntent)
+      true
+    }
+
     AsyncFunction("activateCopilot") {
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
       if (!Settings.canDrawOverlays(context)) throw Exception("Autoriza primero la ventana flotante")
