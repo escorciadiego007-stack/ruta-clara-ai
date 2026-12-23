@@ -20,7 +20,6 @@ import android.view.accessibility.AccessibilityNodeInfo
 import java.text.Normalizer
 import java.util.Locale
 import java.security.MessageDigest
-import kotlin.math.ceil
 import kotlin.math.max
 
 /**
@@ -645,9 +644,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       return
     }
     val grossPerKm = evaluation.grossPerKm
-    val costPerKm = evaluation.costPerKm
     val net = evaluation.estimatedNet
-    val netPerHour = evaluation.netPerHour
     val decision = evaluation.decision
     val reason = evaluation.reason
     val suggestedAmount = evaluation.suggestedAmount
