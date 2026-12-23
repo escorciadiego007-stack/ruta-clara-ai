@@ -19,7 +19,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.ImageView
+import org.json.JSONArray
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -125,7 +125,7 @@ class RutaClaraOverlayService : Service() {
       visibility = View.GONE
     }
     val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-    titleRow.addView(label("🐺  RUTA CLARA AI", 15f, Color.rgb(93,224,255), true), LinearLayout.LayoutParams(0,-2,1f))
+    titleRow.addView(label("RUTA CLARA AI", 15f, Color.rgb(93,224,255), true), LinearLayout.LayoutParams(0,-2,1f))
     titleRow.addView(button("×", { togglePanel(false) }, Color.rgb(45,65,85)), LinearLayout.LayoutParams(dp(38),dp(36)))
     statusView = label("●  ANALIZANDO", 10f, Color.rgb(102,239,190), true)
     recommendationView = label("Estoy evaluando la carrera…", 15f, Color.WHITE, true)
@@ -138,9 +138,12 @@ class RutaClaraOverlayService : Service() {
     card.addView(button("DESACTIVAR ASISTENTE", { deactivate() }, Color.rgb(82,48,60)),
       LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(8) })
 
-    val assistantOrb = ImageView(this).apply {
-      setImageResource(R.drawable.ruta_clara_mascot)
-      scaleType = ImageView.ScaleType.CENTER_CROP
+    val assistantOrb = TextView(this).apply {
+      text = "DE"
+      textSize = 20f
+      typeface = Typeface.DEFAULT_BOLD
+      gravity = Gravity.CENTER
+      setTextColor(Color.WHITE)
       background = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
         setColor(Color.rgb(10, 24, 55))
@@ -148,7 +151,7 @@ class RutaClaraOverlayService : Service() {
       }
       clipToOutline = true
       elevation = dp(18).toFloat()
-      contentDescription = "Asistente flotante RUTA CLARA AI. Toca para abrir."
+      contentDescription = "Asistente flotante DE. Toca para abrir."
       setOnTouchListener { _, event ->
         val params = overlayParams ?: return@setOnTouchListener false
         when (event.action) {
@@ -167,12 +170,6 @@ class RutaClaraOverlayService : Service() {
     orb = assistantOrb
     val orbFrame = FrameLayout(this)
     orbFrame.addView(assistantOrb, FrameLayout.LayoutParams(dp(64),dp(64),Gravity.CENTER))
-    val activityDot = TextView(this).apply {
-      text="●"; textSize=13f; setTextColor(Color.rgb(75,255,157)); gravity=Gravity.CENTER
-      background=GradientDrawable().apply { shape=GradientDrawable.OVAL; setColor(Color.rgb(9,28,42)); setStroke(dp(1),Color.WHITE) }
-      elevation=dp(20).toFloat()
-    }
-    orbFrame.addView(activityDot,FrameLayout.LayoutParams(dp(20),dp(20),Gravity.END or Gravity.BOTTOM))
     container.addView(card,FrameLayout.LayoutParams(dp(300),-2,Gravity.END or Gravity.TOP).apply { rightMargin=dp(4); topMargin=dp(72) })
     container.addView(orbFrame,FrameLayout.LayoutParams(dp(70),dp(70),Gravity.END or Gravity.TOP))
     panel=card; root=container; refreshPanelText()
@@ -193,11 +190,32 @@ class RutaClaraOverlayService : Service() {
     val active=prefs.getBoolean("copilot_active",false); val paused=prefs.getBoolean("copilot_paused",false)
     val analyzedAt=prefs.getLong("last_offer_analyzed_at",0L)
     val offerIsFresh=analyzedAt>0L && System.currentTimeMillis()-analyzedAt<=30000L
-    statusView?.text=when { !active -> "●  DESACTIVADO"; paused -> "●  EN PAUSA"; offerIsFresh -> "●  OFERTA DETECTADA"; else -> "●  ESPERANDO OFERTA" }
+    val queueCount = prefs.getInt("last_offer_queue_count", 0)
+    val autoState = prefs.getString("last_auto_action_state", "") ?: ""
+    statusView?.text=when {
+      !active -> "●  DESACTIVADO"
+      paused -> "●  EN PAUSA"
+      autoState == "COUNTEROFFER_SELECTED" -> "●  PRECIO SUGERIDO SELECCIONADO"
+      autoState == "COUNTEROFFER_ACCEPTED" -> "●  CONTRAOFERTA ACEPTADA"
+      autoState == "ACCEPT_SENT" -> "●  VERIFICANDO ACEPTACIÓN"
+      autoState == "ACCEPT_CONFIRMED" -> "●  CARRERA ACEPTADA"
+      autoState == "COUNTEROFFER_DECLINED" || autoState == "COUNTEROFFER_TIMEOUT" ||
+        autoState == "PICKUP_REJECT_SENT" -> "●  BUSCANDO SIGUIENTE OFERTA"
+      offerIsFresh && queueCount > 1 -> "●  CARRERA 1 SELECCIONADA · " + (queueCount - 1) + " EN COLA"
+      offerIsFresh && queueCount == 1 -> "●  1 CARRERA SELECCIONADA"
+      offerIsFresh -> "●  OFERTA DETECTADA"
+      else -> "●  ESPERANDO OFERTA"
+    }
     statusView?.setTextColor(if(paused || !offerIsFresh) Color.rgb(255,194,76) else Color.rgb(102,239,190))
     val decision=if(offerIsFresh) prefs.getString("last_offer_recommendation","") ?: "" else ""
     recommendationView?.text=when {
-      paused -> "Estoy en pausa"; decision=="ACEPTAR" -> "✓  CARRERA RENTABLE"
+      paused -> "Estoy en pausa"
+      autoState == "COUNTEROFFER_SELECTED" -> "Precio sugerido seleccionado. Verificando el envío y la respuesta."
+      autoState == "COUNTEROFFER_ACCEPTED" -> "El pasajero aceptó la contraoferta."
+      autoState == "ACCEPT_SENT" -> "Verificando que inDrive confirmó la aceptación."
+      autoState == "ACCEPT_CONFIRMED" -> "Carrera aceptada y confirmada."
+      autoState == "COUNTEROFFER_DECLINED" || autoState == "COUNTEROFFER_TIMEOUT" -> "La oferta no se concretó. Revisando la siguiente."
+      decision=="ACEPTAR" -> "✓  CARRERA RENTABLE"
       decision=="RECHAZAR" -> "⚠  NO ES RENTABLE"; decision=="REVISAR" -> "◇  ESPERAR / CONFIRMAR"
       else -> "ESPERANDO UNA OFERTA"
     }
@@ -222,6 +240,11 @@ class RutaClaraOverlayService : Service() {
         "\nPago por km total: COP "+perKm+"\nNeto estimado: COP "+net+
         (if(reason.isNotBlank()) "\n"+reason else "")
       else -> "No pude separar con seguridad una oferta. ESPERAR / CONFIRMAR."
+    }
+    if (offerIsFresh && queueCount > 1) {
+      detailView?.text = (detailView?.text?.toString() ?: "") +
+        "\n\nLas otras " + (queueCount - 1) + " carreras están separadas en la cola. " +
+        "Estoy mostrando únicamente el análisis de la primera carrera."
     }
     announceOfferIfNeeded(decision,fare,totalKm,perKm)
   }

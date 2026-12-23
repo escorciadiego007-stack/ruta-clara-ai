@@ -5,10 +5,16 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.graphics.Rect
+import org.json.JSONArray
+import org.json.JSONObject
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import java.text.Normalizer
 import java.util.Locale
+import java.security.MessageDigest
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -20,6 +26,8 @@ import kotlin.math.max
 class RutaClaraAccessibilityService : AccessibilityService() {
   private val supportedPackages = setOf("com.ubercab.driver", "com.didiglobal.driver", "sinet.startup.inDriver")
   private val prefs by lazy { getSharedPreferences("ruta_clara_notifications", MODE_PRIVATE) }
+  private val automationHandler = Handler(Looper.getMainLooper())
+  @Volatile private var automationActionRunning = false
 
   companion object {
     @Volatile private var activeService: RutaClaraAccessibilityService? = null
@@ -39,6 +47,9 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     }
   }
 
+  private fun fingerprint(value: String): String = MessageDigest.getInstance("SHA-256")
+    .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+
   private fun clean(value: String): String = Normalizer.normalize(
     value.lowercase(Locale("es", "CO")).trim(), Normalizer.Form.NFD
   ).replace(Regex("\\p{Mn}+"), "").replace(Regex("\\s+"), " ")
@@ -54,9 +65,13 @@ class RutaClaraAccessibilityService : AccessibilityService() {
   /** Acciones estrictas: solo controles visibles, únicos y con etiqueta reconocida. */
   private fun performVisibleAction(action: String, value: String?): Boolean {
     val root = activeRoot() ?: return false
+    if (!prefs.getBoolean("last_offer_is_detail", false)) return false
     val analyzedAt = prefs.getLong("last_offer_analyzed_at", 0L)
-    if (analyzedAt <= 0L || System.currentTimeMillis() - analyzedAt > 30000L) return false
+    if (analyzedAt <= 0L || System.currentTimeMillis() - analyzedAt > 12000L) return false
     val pkg = root.packageName?.toString() ?: return false
+    val currentText = StringBuilder().also { collectVisibleText(root, it, 0) }.toString().trim().take(7000)
+    val currentScreenHash = fingerprint(pkg + "|" + clean(currentText))
+    if (currentScreenHash != (prefs.getString("last_offer_screen_hash", "") ?: "")) return false
     // La acción debe ejecutarse en la misma aplicación que produjo la oferta analizada.
     val analyzedPackage = prefs.getString("last_offer_package", "") ?: ""
     if (analyzedPackage.isBlank() || pkg != analyzedPackage) return false
@@ -171,7 +186,8 @@ class RutaClaraAccessibilityService : AccessibilityService() {
 
     // Cada cambio de pantalla invalida el análisis anterior antes de leer la oferta actual.
     // Así un botón de una pantalla nueva nunca reutiliza una recomendación vieja.
-    prefs.edit().putLong("last_offer_analyzed_at", 0L).apply()
+    prefs.edit().putLong("last_offer_analyzed_at", 0L)
+      .putBoolean("last_offer_is_detail", false).apply()
 
     val text = StringBuilder()
     collectVisibleText(root, text, 0)
@@ -179,18 +195,92 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     if (captured.isBlank()) return
 
     prefs.edit().putString("lastScreenPackage", pkg).putString("lastScreenText", captured)
+      .putString("last_offer_screen_hash", fingerprint(pkg + "|" + clean(captured)))
       .putLong("lastScreenAt", System.currentTimeMillis()).apply()
     sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
-    val cards = mutableListOf<String>()
+    val autoState = prefs.getString("last_auto_action_state", "") ?: ""
+    val normalizedScreen = clean(captured)
+    val declined = normalizedScreen.let {
+      it.contains("no acepto tu oferta") || it.contains("oferta rechazada") ||
+        it.contains("no fue aceptada") || it.contains("rechazo tu oferta") ||
+        it.contains("el pasajero rechazo") || it.contains("pasajero no acepto")
+    }
+    val accepted = normalizedScreen.let {
+      it.contains("oferta aceptada") || it.contains("acepto tu oferta") ||
+        it.contains("viaje aceptado") || it.contains("solicitud aceptada") ||
+        it.contains("pasajero acepto") || it.contains("conductor asignado")
+    }
+    if (prefs.getBoolean("automatic_execution_enabled", false) &&
+      autoState == "PICKUP_REJECT_SENT" &&
+      (normalizedScreen.contains("solicitud rechazada") || normalizedScreen.contains("viaje rechazado") ||
+        normalizedScreen.contains("oferta rechazada"))) {
+      performGlobalAction(GLOBAL_ACTION_BACK)
+      return
+    }
+    if (prefs.getBoolean("automatic_execution_enabled", false) &&
+      autoState in setOf("COUNTEROFFER_SELECTED", "ACCEPT_SENT")) {
+      if (accepted) {
+        prefs.edit().putString("last_auto_action_state",
+          if (autoState == "COUNTEROFFER_SELECTED") "COUNTEROFFER_ACCEPTED" else "ACCEPT_CONFIRMED")
+          .putLong("last_auto_confirmed_at", System.currentTimeMillis()).apply()
+        sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
+        return
+      }
+      if (declined && autoState == "COUNTEROFFER_SELECTED" &&
+        System.currentTimeMillis() - prefs.getLong("last_auto_action_at", 0L) < 120000L) {
+        prefs.edit().putString("last_auto_action_state", "COUNTEROFFER_DECLINED")
+          .putLong("last_auto_declined_at", System.currentTimeMillis()).apply()
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        return
+      }
+    }
+    val cards = mutableListOf<Pair<Int, String>>()
     collectOfferCardTexts(root, cards, 0)
     when {
       cards.size > 1 -> {
-        storeWaitingOffer(pkg, 0L, -1f, "Hay varias ofertas visibles. No voy a mezclar sus datos; abre una sola oferta para analizarla.")
-        prefs.edit().putInt("last_visible_offer_count", cards.size).apply()
+        evaluateOfferQueue(pkg, cards)
+        prefs.edit().putBoolean("last_offer_is_detail", false)
+          .putInt("last_visible_offer_count", cards.size).apply()
+        if (prefs.getBoolean("automatic_execution_enabled", false)) {
+          val previousFingerprint = prefs.getString("last_auto_active_card_fingerprint", "") ?: ""
+          val previousPosition = prefs.getInt("last_auto_active_card_position", Int.MIN_VALUE)
+          val previousListFingerprint = prefs.getString("last_auto_list_fingerprint", "") ?: ""
+          val currentListFingerprint = fingerprint(cards.joinToString("|") { fingerprint(clean(it.second)) })
+          val activeIndex = cards.indexOfFirst {
+            fingerprint(clean(it.second)) == previousFingerprint && it.first == previousPosition
+          }
+          val nextIndex = if (previousListFingerprint == currentListFingerprint && activeIndex >= 0) activeIndex + 1 else 0
+          openQueuedOffer(root, cards, nextIndex)
+        }
       }
       cards.size == 1 -> {
-        evaluateOfferCard(pkg, cards.single())
+        val priorQueueCount = prefs.getInt("last_offer_queue_count", 0)
+        val normalizedScreen = clean(captured)
+        val isDetail = normalizedScreen.contains("solicitud de viaje") &&
+          (normalizedScreen.contains("destino") || normalizedScreen.contains("llegada"))
+        prefs.edit().putString("current_offer_candidate_hash", fingerprint(clean(cards.single().second)))
+          .putInt("current_offer_candidate_position", cards.single().first)
+          .putBoolean("last_offer_is_detail", isDetail).apply()
+        // En la pantalla de detalle de inDrive, la tarjeta y el mapa son ramas
+        // distintas del árbol de accesibilidad. Analizar solo la tarjeta pierde la
+        // distancia A→B que aparece sobre el mapa (por ejemplo, 1,5 km).
+        // Si la pantalla completa contiene un único precio y al menos dos distancias,
+        // unir ambos bloques para clasificar "~8,2 km" como recogida y "1,5 km"
+        // como recorrido. Si no se cumplen esas condiciones, conservar el análisis
+        // aislado para no mezclar ofertas ni datos de otras tarjetas.
+        val screenFareCount = offerFareRegex.findAll(captured).count()
+        val screenDistanceCount = offerDistanceRegex.findAll(captured).count()
+        val analysisText = if (
+          isDetail && screenFareCount == 1 && screenDistanceCount >= 2
+        ) captured else cards.single().second
+        evaluateOfferCard(pkg, analysisText)
+        if (!isDetail || priorQueueCount <= 1) saveSingleOfferQueue()
         prefs.edit().putInt("last_visible_offer_count", 1).apply()
+        if (isDetail && prefs.getBoolean("automatic_execution_enabled", false)) {
+          runAutomaticDecision(root)
+        } else if (!isDetail && prefs.getBoolean("automatic_execution_enabled", false)) {
+          openQueuedOffer(root, cards, 0)
+        }
       }
       else -> {
         // Algunas versiones de inDrive dividen precio y distancias entre nodos hermanos.
@@ -201,8 +291,14 @@ class RutaClaraAccessibilityService : AccessibilityService() {
         val screenDistanceCount = offerDistanceRegex.findAll(screenText).count()
         when {
           screenFareCount == 1 && screenDistanceCount >= 1 -> {
+            prefs.edit().putString("current_offer_candidate_hash", fingerprint(clean(screenText))).putInt("current_offer_candidate_position", -1).apply()
+            val isDetail = clean(screenText).contains("solicitud de viaje") &&
+              clean(screenText).contains("destino")
+            prefs.edit().putBoolean("last_offer_is_detail", isDetail).apply()
             evaluateOfferCard(pkg, screenText)
+            if (!isDetail || prefs.getInt("last_offer_queue_count", 0) <= 1) saveSingleOfferQueue()
             prefs.edit().putInt("last_visible_offer_count", 1).apply()
+            if (isDetail && prefs.getBoolean("automatic_execution_enabled", false)) runAutomaticDecision(root)
           }
           screenFareCount > 1 -> {
             storeWaitingOffer(pkg, 0L, -1f, "Hay varias ofertas o precios visibles. Abre una sola oferta para analizarla.")
@@ -220,19 +316,108 @@ class RutaClaraAccessibilityService : AccessibilityService() {
 
   private val offerFareRegex = Regex("(?:COL\\s*\\$|COP|\\$)\\s*([0-9][0-9., ]{2,})|([0-9][0-9., ]{3,})\\s*(?:COP|pesos)", RegexOption.IGNORE_CASE)
   private val offerDistanceRegex = Regex("([0-9]+(?:[.,][0-9]+)?)\\s*(km|kil[oó]metros?|m|metros?)\\b", RegexOption.IGNORE_CASE)
+  private val offerContextRegex = Regex("recogida|destino|viaje|oferta|pasajero|conductor|minutos?|\\bkm\\b", RegexOption.IGNORE_CASE)
 
-  private fun collectOfferCardTexts(node: AccessibilityNodeInfo?, out: MutableList<String>, depth: Int) {
+  private fun collectOfferCardTexts(node: AccessibilityNodeInfo?, out: MutableList<Pair<Int, String>>, depth: Int) {
     if (node == null || depth > 22 || out.size >= 30 || !node.isVisibleToUser) return
     val subtree = StringBuilder()
     collectVisibleText(node, subtree, 0)
     val candidate = subtree.toString().trim()
-    if (offerFareRegex.findAll(candidate).count() == 1 && offerDistanceRegex.containsMatchIn(candidate)) {
-      out.add(candidate)
+    if (offerFareRegex.findAll(candidate).count() == 1 &&
+      (offerDistanceRegex.containsMatchIn(candidate) || offerContextRegex.containsMatchIn(candidate))) {
+      val normalized = clean(candidate)
+      val bounds = Rect()
+      node.getBoundsInScreen(bounds)
+      // Solo eliminar la misma tarjeta repetida en el mismo punto de la jerarquía.
+      // Dos tarjetas visualmente idénticas en posiciones distintas son dos ofertas.
+      // Este criterio se mantiene para no perder ofertas repetidas legítimas.
+      if (out.none { it.first == bounds.top && clean(it.second) == normalized }) {
+        out.add(bounds.top to candidate)
+      }
       return
     }
     for (i in 0 until node.childCount) {
       try { collectOfferCardTexts(node.getChild(i), out, depth + 1) } catch (_: Exception) { }
     }
+  }
+
+  private fun captureCurrentOffer(): JSONObject {
+    val item = JSONObject()
+    item.put("last_offer_signature", prefs.getString("last_offer_signature", "") ?: "")
+    item.put("last_offer_recommendation", prefs.getString("last_offer_recommendation", "") ?: "")
+    item.put("last_offer_reason", prefs.getString("last_offer_reason", "") ?: "")
+    item.put("last_offer_fare", prefs.getLong("last_offer_fare", 0L))
+    item.put("last_offer_km", prefs.getFloat("last_offer_km", 0f).toDouble())
+    item.put("last_offer_trip_km", prefs.getFloat("last_offer_trip_km", 0f).toDouble())
+    item.put("last_offer_pickup_km", prefs.getFloat("last_offer_pickup_km", -1f).toDouble())
+    item.put("last_offer_minutes", prefs.getInt("last_offer_minutes", 0))
+    item.put("last_offer_per_km", prefs.getLong("last_offer_per_km", 0L))
+    item.put("last_offer_net", prefs.getLong("last_offer_net", 0L))
+    item.put("last_offer_suggested_amount", prefs.getLong("last_offer_suggested_amount", 0L))
+    item.put("last_offer_package", prefs.getString("last_offer_package", "") ?: "")
+    item.put("last_offer_is_detail", prefs.getBoolean("last_offer_is_detail", false))
+    item.put("last_offer_analyzed_at", prefs.getLong("last_offer_analyzed_at", 0L))
+    return item
+  }
+
+  private fun restoreOffer(item: JSONObject) {
+    val edit = prefs.edit()
+      .putString("last_offer_signature", item.optString("last_offer_signature"))
+      .putString("last_offer_recommendation", item.optString("last_offer_recommendation"))
+      .putString("last_offer_reason", item.optString("last_offer_reason"))
+      .putLong("last_offer_fare", item.optLong("last_offer_fare"))
+      .putFloat("last_offer_km", item.optDouble("last_offer_km").toFloat())
+      .putFloat("last_offer_trip_km", item.optDouble("last_offer_trip_km").toFloat())
+      .putFloat("last_offer_pickup_km", item.optDouble("last_offer_pickup_km", -1.0).toFloat())
+      .putInt("last_offer_minutes", item.optInt("last_offer_minutes"))
+      .putLong("last_offer_per_km", item.optLong("last_offer_per_km"))
+      .putLong("last_offer_net", item.optLong("last_offer_net"))
+      .putLong("last_offer_suggested_amount", item.optLong("last_offer_suggested_amount"))
+      .putString("last_offer_package", item.optString("last_offer_package"))
+      .putBoolean("last_offer_is_detail", item.optBoolean("last_offer_is_detail", false))
+      .putLong("last_offer_analyzed_at", item.optLong("last_offer_analyzed_at"))
+    edit.apply()
+  }
+
+  private fun saveSingleOfferQueue() {
+    val item = captureCurrentOffer()
+    val signature = item.optString("last_offer_signature")
+    val array = JSONArray()
+    if (signature.isNotBlank()) array.put(item)
+    prefs.edit().putString("last_offer_queue_json", array.toString())
+      .putInt("last_offer_queue_count", array.length())
+      .putInt("selected_offer_index", if (signature.isNotBlank()) 0 else -1)
+      .putString("selected_offer_signature", signature).apply()
+  }
+
+  /** Evalúa cada tarjeta aislada, ordenada por su posición vertical, y deduplica por firma estable. */
+  private fun evaluateOfferQueue(pkg: String, cards: List<Pair<Int, String>>) {
+    // Identidad por contenido normalizado: no contar dos veces la misma tarjeta
+    // solo porque Android la exponga desde distintos nodos/posiciones del árbol.
+    // collectOfferCardTexts ya elimina el mismo nodo/tarjeta repetido en el mismo borde superior.
+    // No deduplicar por texto: dos ofertas reales pueden tener exactamente los mismos datos.
+    val unique = cards.sortedBy { it.first }
+    val queue = JSONArray()
+    val seen = mutableSetOf<String>()
+    for ((position, cardText) in unique) {
+      prefs.edit().putString("current_offer_candidate_hash", fingerprint(clean(cardText))).putInt("current_offer_candidate_position", position).apply()
+      evaluateOfferCard(pkg, cardText)
+      val item = captureCurrentOffer()
+      val signature = item.optString("last_offer_signature")
+      item.put("card_text", cardText)
+      item.put("card_position", position)
+      item.put("card_fingerprint", fingerprint(clean(cardText)))
+      if (signature.isNotBlank() && seen.add(signature)) queue.put(item)
+    }
+    val selected = if (queue.length() > 0) queue.getJSONObject(0) else null
+    prefs.edit()
+      .putString("last_offer_queue_json", queue.toString())
+      .putInt("last_offer_queue_count", queue.length())
+      .putInt("selected_offer_index", if (selected != null) 0 else -1)
+      .putString("selected_offer_signature", selected?.optString("last_offer_signature").orEmpty())
+      .apply()
+    if (selected != null) restoreOffer(selected)
+    else storeWaitingOffer(pkg, 0L, -1f, "No pude separar las ofertas con seguridad. ESPERAR / CONFIRMAR.")
   }
 
   /** Limpia cualquier oferta anterior cuando la pantalla actual no contiene una oferta reconocible. */
@@ -250,6 +435,10 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       .putLong("last_offer_per_km", 0L)
       .putLong("last_offer_net", 0L)
       .putLong("last_offer_suggested_amount", 0L)
+      .putString("last_offer_queue_json", "[]")
+      .putInt("last_offer_queue_count", 0)
+      .putInt("selected_offer_index", -1)
+      .putString("selected_offer_signature", "")
       .putString("last_offer_package", pkg)
       .putLong("last_offer_analyzed_at", 0L)
       .apply()
@@ -257,13 +446,17 @@ class RutaClaraAccessibilityService : AccessibilityService() {
 
   private fun storeWaitingOffer(pkg: String, fare: Long, pickupKm: Float, reason: String) {
     // Firma estable: los eventos repetidos de la misma pantalla no deben repetir el aviso de voz.
-    val signature = "$pkg|WAIT|$fare|$pickupKm|${reason.hashCode()}"
+    val candidateHash = prefs.getString("current_offer_candidate_hash", "") ?: ""
+    val candidatePosition = prefs.getInt("current_offer_candidate_position", -1)
+    val signature = "$pkg|WAIT|$fare|$pickupKm|$candidatePosition|$candidateHash|${reason.hashCode()}"
     prefs.edit().putString("last_offer_signature", signature)
       .putString("last_offer_recommendation", "REVISAR").putString("last_offer_reason", reason)
       .putLong("last_offer_fare", fare).putFloat("last_offer_km", 0f)
       .putFloat("last_offer_trip_km", 0f).putFloat("last_offer_pickup_km", pickupKm)
       .putInt("last_offer_minutes", 0).putLong("last_offer_per_km", 0L)
       .putLong("last_offer_net", 0L).putLong("last_offer_suggested_amount", 0L)
+      .putString("last_offer_queue_json", "[]").putInt("last_offer_queue_count", 0)
+      .putInt("selected_offer_index", -1).putString("selected_offer_signature", "")
       .putString("last_offer_package", pkg)
       .putLong("last_offer_analyzed_at", System.currentTimeMillis()).apply()
   }
@@ -303,7 +496,22 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       storeWaitingOffer(pkg, fare, -1f, "Hay varias distancias posibles de recogida. ESPERAR / CONFIRMAR.")
       return
     }
-    val pickupKm = pickups.singleOrNull()
+    // En el detalle de inDrive, algunas versiones no etiquetan los dos tramos:
+    // muestran primero la distancia azul (conductor→A) y después la verde (A→B).
+    // Solo aplicar este orden cuando ya se identificó una pantalla de detalle y
+    // hay exactamente dos distancias sin etiqueta; nunca inferirlo en la cola.
+    if (pkg == "sinet.startup.inDriver" &&
+      prefs.getBoolean("last_offer_is_detail", false) &&
+      pickups.isEmpty() && trips.size == 2) {
+      pickups.add(trips.removeAt(0))
+    }
+    val pickupWasEstimated = pkg == "sinet.startup.inDriver" &&
+      prefs.getBoolean("last_offer_is_detail", false) &&
+      pickups.isEmpty() && trips.size == 1
+    // Si el detalle solo expone una distancia sin etiqueta, usarla como recorrido
+    // provisional para que DE pueda calcular y mostrar una evaluación orientativa.
+    // La recogida queda en cero provisional y la recomendación se fuerza a REVISAR.
+    val pickupKm = pickups.singleOrNull() ?: if (pickupWasEstimated) 0.0 else null
     if (pkg == "sinet.startup.inDriver" && pickupKm == null) {
       storeWaitingOffer(pkg, fare, -1f, "No identifiqué la distancia de recogida. ESPERAR / CONFIRMAR.")
       return
@@ -320,7 +528,16 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       return
     }
     val minuteMatches = Regex("([0-9]{1,3})\\s*(?:min|minutos?)", RegexOption.IGNORE_CASE).findAll(text).toList()
-    val minutes = if (minuteMatches.size == 1) minuteMatches[0].groupValues[1].toIntOrNull() ?: 0 else 0
+    // En el detalle pueden aparecer los minutos de ambos tramos (azul y verde).
+    // Sumarlos evita perder la duración total por exigir un único número.
+    val isInDriveDetail = pkg == "sinet.startup.inDriver" &&
+      prefs.getBoolean("last_offer_is_detail", false)
+    val minutes = when {
+      isInDriveDetail && minuteMatches.size == 2 ->
+        minuteMatches.sumOf { it.groupValues[1].toIntOrNull() ?: 0 }
+      minuteMatches.size == 1 -> minuteMatches[0].groupValues[1].toIntOrNull() ?: 0
+      else -> 0
+    }
     val minimumPerKm = prefs.getFloat("auto_minimum_per_km", 2500f).toDouble()
     val fuelPrice = prefs.getFloat("auto_fuel_price", 15000f).toDouble()
     val kmPerLiter = prefs.getFloat("auto_km_per_liter", 35f).toDouble().coerceAtLeast(0.1)
@@ -338,6 +555,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val netPerHour = if (minutes > 0) net / (minutes / 60.0) else 0.0
     val maxPickupKm = prefs.getFloat("auto_max_pickup_distance_km", 5f).toDouble().coerceAtLeast(0.0)
     val decision = when {
+      pickupWasEstimated -> "REVISAR"
       pickupKm != null && pickupKm > maxPickupKm -> "RECHAZAR"
       grossPerKm < minimumPerKm || net <= 0 -> "RECHAZAR"
       minutes <= 0 -> "REVISAR"
@@ -346,11 +564,15 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     }
     val reason = when (decision) {
       "ACEPTAR" -> "La tarifa por kilómetro total y la ganancia estimada superan tus límites."
+      "REVISAR" -> if (pickupWasEstimated) "Evaluación provisional: no se detectó la distancia de recogida; se calculó con la distancia visible." else "Faltan datos o la oferta no supera con claridad tus límites."
       "RECHAZAR" -> if (pickupKm != null && pickupKm > maxPickupKm) "La recogida está a %.1f km y supera tu máximo de %.1f km.".format(Locale("es", "CO"), pickupKm, maxPickupKm) else "La tarifa o la ganancia neta estimada están por debajo de tus límites."
       else -> "Faltan datos o la oferta no supera con claridad tus límites."
     }
-    val signature = "$pkg|$fare|$tripKm|$minutes|${pickupKm ?: "?"}|$decision|${reason.hashCode()}"
+    val candidatePosition = prefs.getInt("current_offer_candidate_position", -1)
+    val signature = "$pkg|$fare|$tripKm|$minutes|${pickupKm ?: "?"}|$candidatePosition|${fingerprint(clean(text))}|$decision|${reason.hashCode()}"
     val suggestedAmount = ceil(max(minimumPerKm, costPerKm + if (minutes > 0) targetPerHour * (minutes / 60.0) / totalKm else minimumPerKm) * totalKm / 1000.0).toLong() * 1000L
+    val previousOfferSignature = prefs.getString("last_offer_signature", "") ?: ""
+    if (previousOfferSignature != signature) prefs.edit().putString("last_auto_action_state", "").apply()
     prefs.edit().putString("last_offer_signature", signature)
       .putString("last_offer_recommendation", decision).putString("last_offer_reason", reason)
       .putLong("last_offer_fare", fare).putFloat("last_offer_km", totalKm.toFloat())
@@ -358,6 +580,181 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       .putInt("last_offer_minutes", minutes).putLong("last_offer_per_km", grossPerKm.toLong())
       .putLong("last_offer_net", net.toLong()).putLong("last_offer_suggested_amount", suggestedAmount)
       .putString("last_offer_package", pkg).putLong("last_offer_analyzed_at", System.currentTimeMillis()).apply()
+  }
+
+
+  /** Abre la tarjeta superior de la cola solo si sigue visible y su identidad coincide. */
+  private fun openQueuedOffer(root: AccessibilityNodeInfo, cards: List<Pair<Int, String>>, index: Int) {
+    if (!prefs.getBoolean("automatic_execution_enabled", false) ||
+      !prefs.getBoolean("copilot_active", false) || prefs.getBoolean("copilot_paused", false)) return
+    if (index !in cards.indices || automationActionRunning) return
+    val (position, cardText) = cards[index]
+    val signature = fingerprint(clean(cardText))
+    val screenText = StringBuilder().also { collectVisibleText(root, it, 0) }.toString()
+    val openKey = fingerprint(signature + "|" + position + "|" + fingerprint(clean(screenText)))
+    if (prefs.getString("last_auto_opened_card", "") == openKey) return
+    val matches = mutableListOf<AccessibilityNodeInfo>()
+    findOfferCardNode(root, signature, position, matches, 0)
+    if (matches.size != 1) return
+    val clickable = findClickableAncestor(matches.single()) ?: return
+    val listFingerprint = fingerprint(cards.joinToString("|") { fingerprint(clean(it.second)) })
+    prefs.edit().putString("last_auto_opened_card", openKey)
+      .putString("last_auto_list_fingerprint", listFingerprint)
+      .putString("last_auto_active_card_fingerprint", signature)
+      .putInt("last_auto_active_card_position", position)
+      .putLong("last_auto_opened_at", System.currentTimeMillis()).apply()
+    automationActionRunning = true
+    val clicked = try { clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK) } catch (_: Exception) { false }
+    automationActionRunning = false
+    if (!clicked) prefs.edit().remove("last_auto_opened_card").apply()
+  }
+
+  private fun findOfferCardNode(
+    node: AccessibilityNodeInfo?, targetFingerprint: String, targetTop: Int,
+    out: MutableList<AccessibilityNodeInfo>, depth: Int
+  ) {
+    if (node == null || depth > 22 || out.size > 1 || !node.isVisibleToUser) return
+    val text = StringBuilder()
+    collectVisibleText(node, text, 0)
+    val candidate = text.toString().trim()
+    if (offerFareRegex.findAll(candidate).count() == 1 &&
+      fingerprint(clean(candidate)) == targetFingerprint) {
+      val bounds = Rect()
+      node.getBoundsInScreen(bounds)
+      if (bounds.top == targetTop) {
+        out.add(node)
+        return
+      }
+    }
+    for (i in 0 until node.childCount) {
+      if (out.size > 1) break
+      try { findOfferCardNode(node.getChild(i), targetFingerprint, targetTop, out, depth + 1) }
+      catch (_: Exception) { }
+    }
+  }
+
+  private fun findClickableAncestor(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+    var target: AccessibilityNodeInfo? = node
+    var hops = 0
+    while (target != null && hops <= 6) {
+      if (target.isClickable && target.isVisibleToUser) return target
+      target = target.parent
+      hops++
+    }
+    return null
+  }
+
+  /** Ejecuta decisiones inequívocas solo en el detalle individual y vigente de inDrive. */
+  private fun runAutomaticDecision(root: AccessibilityNodeInfo) {
+    if (automationActionRunning || !prefs.getBoolean("automatic_execution_enabled", false) ||
+      !prefs.getBoolean("copilot_active", false) || prefs.getBoolean("copilot_paused", false)) return
+    if (root.packageName?.toString() != "sinet.startup.inDriver" ||
+      !prefs.getBoolean("last_offer_is_detail", false)) return
+    val analyzedAt = prefs.getLong("last_offer_analyzed_at", 0L)
+    if (analyzedAt <= 0L || System.currentTimeMillis() - analyzedAt > 12000L) return
+    val signature = prefs.getString("last_offer_signature", "") ?: return
+    if (signature.isBlank() || prefs.getString("last_auto_action_signature", "") == signature) return
+    val decision = prefs.getString("last_offer_recommendation", "") ?: return
+    val reason = prefs.getString("last_offer_reason", "") ?: ""
+    automationActionRunning = true
+    try {
+      when (decision) {
+        "ACEPTAR" -> {
+          if (performVisibleAction("ACCEPT", null)) {
+            prefs.edit().putString("last_auto_action_signature", signature)
+              .putString("last_auto_action_state", "ACCEPT_SENT")
+              .putLong("last_auto_action_at", System.currentTimeMillis()).apply()
+          }
+        }
+        "RECHAZAR" -> {
+          if (reason.contains("recogida está", ignoreCase = true)) {
+            if (performVisibleAction("REJECT", null)) {
+              prefs.edit().putString("last_auto_action_signature", signature)
+                .putString("last_auto_action_state", "PICKUP_REJECT_SENT")
+                .putLong("last_auto_action_at", System.currentTimeMillis()).apply()
+            }
+          } else {
+            val target = prefs.getLong("last_offer_suggested_amount", 0L)
+            if (target > 0L) {
+              val selected = clickClosestSuggestedPrice(root, target, prefs.getLong("last_offer_fare", 0L))
+              if (selected != null) {
+                prefs.edit().putString("last_auto_action_signature", signature)
+                  .putString("last_auto_action_state", "COUNTEROFFER_SELECTED")
+                  .putLong("last_auto_counteroffer_amount", selected)
+                  .putLong("last_auto_action_at", System.currentTimeMillis()).apply()
+                scheduleCounterofferTimeout(signature)
+              }
+            }
+          }
+        }
+      }
+    } finally {
+      automationActionRunning = false
+    }
+  }
+
+  /** Si el pasajero no responde, no deja la negociación abierta indefinidamente. */
+  private fun scheduleCounterofferTimeout(signature: String) {
+    automationHandler.postDelayed({
+      if (!prefs.getBoolean("copilot_active", false) || prefs.getBoolean("copilot_paused", false) ||
+        !prefs.getBoolean("automatic_execution_enabled", false)) return@postDelayed
+      if (prefs.getString("last_auto_action_signature", "") != signature ||
+        prefs.getString("last_auto_action_state", "") != "COUNTEROFFER_SELECTED") return@postDelayed
+      val age = System.currentTimeMillis() - prefs.getLong("last_auto_action_at", 0L)
+      if (age >= 45000L) {
+        val currentRoot = rootInActiveWindow ?: return@postDelayed
+        if (currentRoot.packageName?.toString() != "sinet.startup.inDriver") return@postDelayed
+        val currentText = StringBuilder().also { collectVisibleText(currentRoot, it, 0) }.toString()
+        val currentNormalized = clean(currentText)
+        if (currentNormalized.contains("oferta aceptada") || currentNormalized.contains("acepto tu oferta") ||
+          currentNormalized.contains("viaje aceptado") || currentNormalized.contains("conductor asignado")) {
+          prefs.edit().putString("last_auto_action_state", "COUNTEROFFER_ACCEPTED")
+            .putLong("last_auto_confirmed_at", System.currentTimeMillis()).apply()
+          sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
+          return@postDelayed
+        }
+        prefs.edit().putString("last_auto_action_state", "COUNTEROFFER_TIMEOUT")
+          .putLong("last_auto_timeout_at", System.currentTimeMillis()).apply()
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
+      }
+    }, 45000L)
+  }
+
+  /** Exige exactamente tres importes sugeridos distintos y selecciona el más cercano al objetivo. */
+  private fun clickClosestSuggestedPrice(
+    root: AccessibilityNodeInfo, targetAmount: Long, originalFare: Long
+  ): Long? {
+    val candidates = mutableMapOf<Long, AccessibilityNodeInfo>()
+    collectSuggestedPriceTargets(root, candidates, 0)
+    val valid = candidates.filterKeys { it != originalFare && it in 1000L..2000000L }
+    if (valid.size != 3) return null
+    val ranked = valid.entries.sortedBy { kotlin.math.abs(it.key - targetAmount) }
+    if (ranked.size > 1 &&
+      kotlin.math.abs(ranked[0].key - targetAmount) == kotlin.math.abs(ranked[1].key - targetAmount)) return null
+    val selected = ranked.firstOrNull() ?: return null
+    val clicked = try { selected.value.performAction(AccessibilityNodeInfo.ACTION_CLICK) } catch (_: Exception) { false }
+    return if (clicked) selected.key else null
+  }
+
+  private fun collectSuggestedPriceTargets(
+    node: AccessibilityNodeInfo?, out: MutableMap<Long, AccessibilityNodeInfo>, depth: Int
+  ) {
+    if (node == null || depth > 20 || out.size > 6 || !node.isVisibleToUser) return
+    val ownText = listOf(node.text?.toString().orEmpty(), node.contentDescription?.toString().orEmpty())
+      .joinToString(" ").trim()
+    val amountMatch = Regex("(?:COL\\s*\\$|COP|\\$)\\s*([0-9][0-9., ]{2,})|([0-9][0-9., ]{3,})\\s*(?:COP|pesos)", RegexOption.IGNORE_CASE)
+      .find(ownText)
+    if (amountMatch != null) {
+      val raw = amountMatch.groups[1]?.value ?: amountMatch.groups[2]?.value.orEmpty()
+      val amount = raw.replace(Regex("[^0-9]"), "").toLongOrNull()
+      val clickable = findClickableAncestor(node)
+      if (amount != null && clickable != null && !out.containsKey(amount)) out[amount] = clickable
+    }
+    for (i in 0 until node.childCount) {
+      if (out.size > 6) break
+      try { collectSuggestedPriceTargets(node.getChild(i), out, depth + 1) } catch (_: Exception) { }
+    }
   }
 
   private fun collectVisibleText(node: AccessibilityNodeInfo?, out: StringBuilder, depth: Int) {
@@ -380,6 +777,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
 
   override fun onInterrupt() {}
   override fun onDestroy() {
+    automationHandler.removeCallbacksAndMessages(null)
     if (activeService === this) activeService = null
     super.onDestroy()
   }

@@ -3,7 +3,7 @@ name: Construir APK Android
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, feature/cola-ofertas-de-icono-de]
     paths:
       - "mobile/**"
       - ".github/workflows/construir-apk.yml"
