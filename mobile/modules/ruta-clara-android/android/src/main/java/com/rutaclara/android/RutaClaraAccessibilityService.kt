@@ -206,7 +206,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val visibleFareCount = offerFareRegex.findAll(captured).count()
     val visibleDistanceCount = offerDistanceRegex.findAll(captured).count()
     val currentTreeHash = fingerprint(pkg + "|" + clean(captured))
-    if (visibleFareCount == 1 && visibleDistanceCount < 2) requestOcrFallback(pkg, currentTreeHash)
+    if (visibleFareCount == 0 || (visibleFareCount == 1 && visibleDistanceCount < 2)) requestOcrFallback(pkg, currentTreeHash)
 
     prefs.edit().putString("lastScreenPackage", pkg).putString("lastScreenText", captured)
       .putString("last_offer_screen_hash", fingerprint(pkg + "|" + clean(captured)))
