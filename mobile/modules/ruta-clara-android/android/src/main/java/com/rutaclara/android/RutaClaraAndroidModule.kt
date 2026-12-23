@@ -226,6 +226,7 @@ class RutaClaraAndroidModule : Module() {
         .remove("last_auto_opened_card")
         .putLong("last_offer_analyzed_at", 0L)
         .remove("last_offer_screen_hash")
+        .remove("last_ocr_requested_screen_hash")
         .apply()
       context.stopService(Intent(context, RutaClaraOverlayService::class.java))
       true
