@@ -8,6 +8,10 @@ on:
     paths:
       - "asistente-ai/**"
       - ".github/workflows/asistente-ai-apk.yml"
+  pull_request:
+    paths:
+      - "asistente-ai/**"
+      - ".github/workflows/asistente-ai-apk.yml"
   workflow_dispatch:
 
 permissions:
