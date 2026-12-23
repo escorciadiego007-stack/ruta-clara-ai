@@ -199,6 +199,7 @@ class RutaClaraOverlayService : Service() {
       autoState == "COUNTEROFFER_ACCEPTED" -> "●  CONTRAOFERTA ACEPTADA"
       autoState == "ACCEPT_SENT" -> "●  VERIFICANDO ACEPTACIÓN"
       autoState == "ACCEPT_CONFIRMED" -> "●  CARRERA ACEPTADA"
+      autoState == "ACCEPT_UNVERIFIED" -> "●  CONFIRMA LA ACEPTACIÓN"
       autoState == "COUNTEROFFER_DECLINED" || autoState == "COUNTEROFFER_TIMEOUT" ||
         autoState == "PICKUP_REJECT_SENT" -> "●  BUSCANDO SIGUIENTE OFERTA"
       offerIsFresh && queueCount > 1 -> "●  CARRERA 1 SELECCIONADA · " + (queueCount - 1) + " EN COLA"
@@ -214,6 +215,7 @@ class RutaClaraOverlayService : Service() {
       autoState == "COUNTEROFFER_ACCEPTED" -> "El pasajero aceptó la contraoferta."
       autoState == "ACCEPT_SENT" -> "Verificando que inDrive confirmó la aceptación."
       autoState == "ACCEPT_CONFIRMED" -> "Carrera aceptada y confirmada."
+      autoState == "ACCEPT_UNVERIFIED" -> "No pude verificar la aceptación. El copiloto quedó en pausa para evitar repetir la acción. Revisa la aplicación y pulsa REANUDAR cuando confirmes el estado."
       autoState == "COUNTEROFFER_DECLINED" || autoState == "COUNTEROFFER_TIMEOUT" -> "La oferta no se concretó. Revisando la siguiente."
       decision=="ACEPTAR" -> "✓  CARRERA RENTABLE"
       decision=="RECHAZAR" -> "⚠  NO ES RENTABLE"; decision=="REVISAR" -> "◇  ESPERAR / CONFIRMAR"
@@ -228,7 +230,7 @@ class RutaClaraOverlayService : Service() {
     val reason=if(offerIsFresh) prefs.getString("last_offer_reason","") ?: "" else ""
     detailView?.text=when {
       paused -> "Lectura detenida. Toca REANUDAR cuando quieras continuar."
-      !offerIsFresh -> "Esperando una oferta visible de inDrive. Revisa que el permiso de accesibilidad esté activo."
+      !offerIsFresh -> "Esperando una oferta visible en Uber Driver, DiDi o inDrive. Revisa que el permiso de accesibilidad esté activo."
       fare>0L && totalKm<=0.0 -> "Precio detectado: COP "+fare+
         (if(pickupKm>=0) "\nRecogida: "+String.format(Locale("es","CO"),"%.2f",pickupKm)+" km" else "")+
         "\n"+reason
