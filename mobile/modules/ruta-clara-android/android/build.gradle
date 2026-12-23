@@ -4,6 +4,11 @@ apply plugin: 'expo-module-gradle-plugin'
 group = 'com.rutaclara.android'
 version = '1.0.0'
 
+dependencies {
+  // OCR local en el dispositivo: no se envían capturas a servidores externos.
+  implementation 'com.google.mlkit:text-recognition:16.0.1'
+}
+
 android {
   namespace "com.rutaclara.android"
   defaultConfig {
