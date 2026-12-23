@@ -200,12 +200,13 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     collectVisibleText(root, text, 0)
     val captured = text.toString().trim().take(7000)
     if (captured.isBlank()) {
-      requestOcrFallback(pkg)
+      requestOcrFallback(pkg, fingerprint(pkg + "|"))
       return
     }
     val visibleFareCount = offerFareRegex.findAll(captured).count()
     val visibleDistanceCount = offerDistanceRegex.findAll(captured).count()
-    if (visibleFareCount == 1 && visibleDistanceCount < 2) requestOcrFallback(pkg)
+    val currentTreeHash = fingerprint(pkg + "|" + clean(captured))
+    if (visibleFareCount == 1 && visibleDistanceCount < 2) requestOcrFallback(pkg, currentTreeHash)
 
     prefs.edit().putString("lastScreenPackage", pkg).putString("lastScreenText", captured)
       .putString("last_offer_screen_hash", fingerprint(pkg + "|" + clean(captured)))
@@ -331,14 +332,16 @@ class RutaClaraAccessibilityService : AccessibilityService() {
 
 
   /** Captura la ventana de la app y ejecuta OCR local solo cuando el árbol no expone los datos necesarios. */
-  private fun requestOcrFallback(pkg: String) {
+  private fun requestOcrFallback(pkg: String, requestedScreenHash: String) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || ocrCaptureRunning) return
+    if (prefs.getString("last_ocr_requested_screen_hash", "") == requestedScreenHash) return
     val now = System.currentTimeMillis()
     if (now - prefs.getLong("last_ocr_capture_at", 0L) < 1500L) return
     val root = rootInActiveWindow ?: return
     if (root.packageName?.toString() != pkg || pkg !in supportedPackages) return
     ocrCaptureRunning = true
-    prefs.edit().putLong("last_ocr_capture_at", now).apply()
+    prefs.edit().putLong("last_ocr_capture_at", now)
+      .putString("last_ocr_requested_screen_hash", requestedScreenHash).apply()
     val callback = object : AccessibilityService.TakeScreenshotCallback() {
       override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
         var hardwareBitmap: Bitmap? = null
@@ -353,7 +356,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
           val bitmap = softwareBitmap ?: run { ocrCaptureRunning = false; return }
           val image = InputImage.fromBitmap(bitmap, 0)
           textRecognizer.process(image)
-            .addOnSuccessListener { result -> analyzeOcrFallback(pkg, result.text) }
+            .addOnSuccessListener { result -> analyzeOcrFallback(pkg, result.text, requestedScreenHash) }
             .addOnFailureListener { }
             .addOnCompleteListener {
               try { bitmap.recycle() } catch (_: Exception) { }
@@ -374,7 +377,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
   }
 
   /** OCR es respaldo: solo procesa una oferta inequívoca y mantiene el árbol como referencia para verificar clics. */
-  private fun analyzeOcrFallback(pkg: String, ocrText: String) {
+  private fun analyzeOcrFallback(pkg: String, ocrText: String, requestedScreenHash: String) {
     if (!prefs.getBoolean("copilot_active", false) || prefs.getBoolean("copilot_paused", false)) return
     val root = rootInActiveWindow ?: return
     if (root.packageName?.toString() != pkg || pkg !in supportedPackages) return
@@ -383,6 +386,8 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val fares = offerFareRegex.findAll(text).count()
     val distances = offerDistanceRegex.findAll(text).count()
     val treeText = StringBuilder().also { collectVisibleText(root, it, 0) }.toString().trim().take(7000)
+    val currentTreeHash = fingerprint(pkg + "|" + clean(treeText))
+    if (currentTreeHash != requestedScreenHash) return
     prefs.edit().putString("lastScreenPackage", pkg).putString("lastScreenText", treeText)
       .putString("last_offer_screen_hash", fingerprint(pkg + "|" + clean(treeText)))
       .putLong("lastScreenAt", System.currentTimeMillis()).apply()
