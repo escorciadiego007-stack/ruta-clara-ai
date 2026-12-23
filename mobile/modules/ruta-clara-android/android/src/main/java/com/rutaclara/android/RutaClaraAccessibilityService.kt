@@ -496,6 +496,15 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       storeWaitingOffer(pkg, fare, -1f, "Hay varias distancias posibles de recogida. ESPERAR / CONFIRMAR.")
       return
     }
+    // En el detalle de inDrive, algunas versiones no etiquetan los dos tramos:
+    // muestran primero la distancia azul (conductor→A) y después la verde (A→B).
+    // Solo aplicar este orden cuando ya se identificó una pantalla de detalle y
+    // hay exactamente dos distancias sin etiqueta; nunca inferirlo en la cola.
+    if (pkg == "sinet.startup.inDriver" &&
+      prefs.getBoolean("last_offer_is_detail", false) &&
+      pickups.isEmpty() && trips.size == 2) {
+      pickups.add(trips.removeAt(0))
+    }
     val pickupKm = pickups.singleOrNull()
     if (pkg == "sinet.startup.inDriver" && pickupKm == null) {
       storeWaitingOffer(pkg, fare, -1f, "No identifiqué la distancia de recogida. ESPERAR / CONFIRMAR.")
@@ -513,7 +522,16 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       return
     }
     val minuteMatches = Regex("([0-9]{1,3})\\s*(?:min|minutos?)", RegexOption.IGNORE_CASE).findAll(text).toList()
-    val minutes = if (minuteMatches.size == 1) minuteMatches[0].groupValues[1].toIntOrNull() ?: 0 else 0
+    // En el detalle pueden aparecer los minutos de ambos tramos (azul y verde).
+    // Sumarlos evita perder la duración total por exigir un único número.
+    val isInDriveDetail = pkg == "sinet.startup.inDriver" &&
+      prefs.getBoolean("last_offer_is_detail", false)
+    val minutes = when {
+      isInDriveDetail && minuteMatches.size == 2 ->
+        minuteMatches.sumOf { it.groupValues[1].toIntOrNull() ?: 0 }
+      minuteMatches.size == 1 -> minuteMatches[0].groupValues[1].toIntOrNull() ?: 0
+      else -> 0
+    }
     val minimumPerKm = prefs.getFloat("auto_minimum_per_km", 2500f).toDouble()
     val fuelPrice = prefs.getFloat("auto_fuel_price", 15000f).toDouble()
     val kmPerLiter = prefs.getFloat("auto_km_per_liter", 35f).toDouble().coerceAtLeast(0.1)
