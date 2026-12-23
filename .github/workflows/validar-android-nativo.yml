@@ -42,6 +42,8 @@ jobs:
           if [ -f "$FILE" ]; then
             sed -i '/org\.gradle\.toolchains\.foojay-resolver-convention/d' "$FILE"
           fi
+      - name: Validar TypeScript
+        run: npm run typecheck
       - name: Preparar icono PNG desde SVG
         run: |
           sudo apt-get update
