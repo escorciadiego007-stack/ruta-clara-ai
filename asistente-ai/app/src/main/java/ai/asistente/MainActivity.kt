@@ -50,7 +50,7 @@ class MainActivity : Activity() {
         root.addView(status)
 
         root.addView(TextView(this).apply {
-            text = "Esta primera versión prepara el servicio de lectura. Todavía no interpreta ofertas ni ejecuta aceptar, rechazar o negociar."
+            text = "Lectura de ofertas en modo informativo. Abre inDrive y vuelve aquí para consultar los últimos datos detectados. No se pulsa aceptar ni rechazar."
             textSize = 14f
             setTextColor(Color.rgb(165, 183, 205))
             setPadding(0, 20, 0, 24)
@@ -83,10 +83,13 @@ class MainActivity : Activity() {
     }
 
     private fun refreshStatus() {
-        status.text = if (DriverAccessibilityService.isConnected) {
-            "Estado: servicio de accesibilidad conectado. Aún no hay lectura de ofertas activa."
-        } else {
-            "Estado: lector de pantalla desactivado"
+        status.text = when {
+            !DriverAccessibilityService.isConnected ->
+                "Estado: lector de pantalla desactivado"
+            DriverAccessibilityService.latestOffer != null ->
+                "LECTURA DETECTADA\\n" + DriverAccessibilityService.latestOffer!!.display()
+            else ->
+                "Estado: lector conectado. Esperando una oferta visible de inDrive, Uber Driver o DiDi."
         }
     }
 }
