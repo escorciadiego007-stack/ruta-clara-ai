@@ -314,7 +314,7 @@ class RutaClaraOverlayService : Service() {
       .remove("lastScreenText").remove("lastScreenPackage")
       .remove("last_auto_action_signature").remove("last_auto_action_state")
       .remove("last_auto_opened_card").putLong("last_offer_analyzed_at",0L)
-      .remove("last_offer_screen_hash").apply()
+      .remove("last_offer_screen_hash").remove("last_ocr_requested_screen_hash").apply()
     stopSelf()
   }
   override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
