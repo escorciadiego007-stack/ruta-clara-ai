@@ -87,7 +87,7 @@ class MainActivity : Activity() {
             !DriverAccessibilityService.isConnected ->
                 "Estado: lector de pantalla desactivado"
             DriverAccessibilityService.latestOffer != null ->
-                "LECTURA DETECTADA\\n" + DriverAccessibilityService.latestOffer!!.display()
+                "LECTURA DETECTADA\n" + DriverAccessibilityService.latestOffer!!.display()
             else ->
                 "Estado: lector conectado. Esperando una oferta visible de inDrive, Uber Driver o DiDi."
         }
