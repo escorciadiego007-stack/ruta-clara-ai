@@ -505,17 +505,13 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       pickups.isEmpty() && trips.size == 2) {
       pickups.add(trips.removeAt(0))
     }
-    val pickupWasEstimated = pkg == "sinet.startup.inDriver" &&
-      prefs.getBoolean("last_offer_is_detail", false) &&
-      pickups.isEmpty() && trips.size == 1
+    val pickupWasEstimated = pickupKm == null
     // Si el detalle solo expone una distancia sin etiqueta, usarla como recorrido
     // provisional para que DE pueda calcular y mostrar una evaluación orientativa.
     // La recogida queda en cero provisional y la recomendación se fuerza a REVISAR.
     val pickupKm = pickups.singleOrNull() ?: if (pickupWasEstimated) 0.0 else null
-    if (pkg == "sinet.startup.inDriver" && pickupKm == null) {
-      storeWaitingOffer(pkg, fare, -1f, "No identifiqué la distancia de recogida. ESPERAR / CONFIRMAR.")
-      return
-    }
+    // Si la recogida no aparece claramente en la pantalla, el cálculo será provisional
+    // y la decisión quedará en REVISAR: nunca se acepta automáticamente con ese dato ausente.
     if (trips.size != 1) {
       storeWaitingOffer(pkg, fare, (pickupKm ?: -1.0).toFloat(),
         if (trips.isEmpty()) "Detecté el precio y la recogida, pero no la distancia del recorrido. ESPERAR / CONFIRMAR."
@@ -648,7 +644,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
   private fun runAutomaticDecision(root: AccessibilityNodeInfo) {
     if (automationActionRunning || !prefs.getBoolean("automatic_execution_enabled", false) ||
       !prefs.getBoolean("copilot_active", false) || prefs.getBoolean("copilot_paused", false)) return
-    if (root.packageName?.toString() != "sinet.startup.inDriver" ||
+    if (root.packageName?.toString() !in supportedPackages ||
       !prefs.getBoolean("last_offer_is_detail", false)) return
     val analyzedAt = prefs.getLong("last_offer_analyzed_at", 0L)
     if (analyzedAt <= 0L || System.currentTimeMillis() - analyzedAt > 12000L) return
@@ -664,10 +660,11 @@ class RutaClaraAccessibilityService : AccessibilityService() {
             prefs.edit().putString("last_auto_action_signature", signature)
               .putString("last_auto_action_state", "ACCEPT_SENT")
               .putLong("last_auto_action_at", System.currentTimeMillis()).apply()
+            scheduleAcceptVerification(signature)
           }
         }
         "RECHAZAR" -> {
-          if (reason.contains("recogida está", ignoreCase = true)) {
+          if (reason.contains("recogida está", ignoreCase = true) || root.packageName?.toString() != "sinet.startup.inDriver") {
             if (performVisibleAction("REJECT", null)) {
               prefs.edit().putString("last_auto_action_signature", signature)
                 .putString("last_auto_action_state", "PICKUP_REJECT_SENT")
@@ -675,15 +672,19 @@ class RutaClaraAccessibilityService : AccessibilityService() {
             }
           } else {
             val target = prefs.getLong("last_offer_suggested_amount", 0L)
-            if (target > 0L) {
-              val selected = clickClosestSuggestedPrice(root, target, prefs.getLong("last_offer_fare", 0L))
-              if (selected != null) {
-                prefs.edit().putString("last_auto_action_signature", signature)
-                  .putString("last_auto_action_state", "COUNTEROFFER_SELECTED")
-                  .putLong("last_auto_counteroffer_amount", selected)
-                  .putLong("last_auto_action_at", System.currentTimeMillis()).apply()
-                scheduleCounterofferTimeout(signature)
-              }
+            val selected = if (target > 0L) clickClosestSuggestedPrice(root, target, prefs.getLong("last_offer_fare", 0L)) else null
+            if (selected != null) {
+              prefs.edit().putString("last_auto_action_signature", signature)
+                .putString("last_auto_action_state", "COUNTEROFFER_SELECTED")
+                .putLong("last_auto_counteroffer_amount", selected)
+                .putLong("last_auto_action_at", System.currentTimeMillis()).apply()
+              scheduleCounterofferTimeout(signature)
+            } else if (performVisibleAction("REJECT", null)) {
+              // Si inDrive no expone una contraoferta inequívoca, descartar la oferta
+              // solo mediante un control de rechazo único y claramente identificado.
+              prefs.edit().putString("last_auto_action_signature", signature)
+                .putString("last_auto_action_state", "PICKUP_REJECT_SENT")
+                .putLong("last_auto_action_at", System.currentTimeMillis()).apply()
             }
           }
         }
@@ -691,6 +692,20 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     } finally {
       automationActionRunning = false
     }
+  }
+
+  /** Si la plataforma no confirma una aceptación, pausa la automatización para evitar repetirla. */
+  private fun scheduleAcceptVerification(signature: String) {
+    automationHandler.postDelayed({
+      if (!prefs.getBoolean("copilot_active", false) || prefs.getBoolean("copilot_paused", false) ||
+        !prefs.getBoolean("automatic_execution_enabled", false)) return@postDelayed
+      if (prefs.getString("last_auto_action_signature", "") != signature ||
+        prefs.getString("last_auto_action_state", "") != "ACCEPT_SENT") return@postDelayed
+      prefs.edit().putString("last_auto_action_state", "ACCEPT_UNVERIFIED")
+        .putBoolean("copilot_paused", true)
+        .putLong("last_auto_unverified_at", System.currentTimeMillis()).apply()
+      sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
+    }, 15000L)
   }
 
   /** Si el pasajero no responde, no deja la negociación abierta indefinidamente. */
