@@ -168,6 +168,21 @@ class RutaClaraAndroidModule : Module() {
       true
     }
 
+    AsyncFunction("getAutomationConfig") {
+      val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
+      val prefs = context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE)
+      mapOf(
+        "enabled" to prefs.getBoolean("automatic_execution_enabled", false),
+        "minimumPerKm" to prefs.getFloat("auto_minimum_per_km", 0f).toDouble(),
+        "fuelPrice" to prefs.getFloat("auto_fuel_price", 0f).toDouble(),
+        "kmPerLiter" to prefs.getFloat("auto_km_per_liter", 0f).toDouble(),
+        "maintenancePerKm" to prefs.getFloat("auto_maintenance_per_km", 0f).toDouble(),
+        "otherCostPerKm" to prefs.getFloat("auto_other_costs_per_km", 0f).toDouble(),
+        "targetNetPerHour" to prefs.getFloat("auto_target_per_hour", 0f).toDouble(),
+        "maxPickupDistanceKm" to prefs.getFloat("auto_max_pickup_distance_km", 0f).toDouble()
+      )
+    }
+
     AsyncFunction("setAutomationConfig") { config: Map<String, Any> ->
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
       val editor = context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE).edit()
