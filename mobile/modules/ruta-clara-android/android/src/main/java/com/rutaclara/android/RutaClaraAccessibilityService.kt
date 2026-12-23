@@ -232,15 +232,15 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       return
     }
     if (prefs.getBoolean("automatic_execution_enabled", false) &&
-      autoState in setOf("COUNTEROFFER_SELECTED", "ACCEPT_SENT")) {
+      autoState in setOf("COUNTEROFFER_SELECTED", "COUNTEROFFER_SENT", "ACCEPT_SENT")) {
       if (accepted) {
         prefs.edit().putString("last_auto_action_state",
-          if (autoState == "COUNTEROFFER_SELECTED") "COUNTEROFFER_ACCEPTED" else "ACCEPT_CONFIRMED")
+          if (autoState.startsWith("COUNTEROFFER")) "COUNTEROFFER_ACCEPTED" else "ACCEPT_CONFIRMED")
           .putLong("last_auto_confirmed_at", System.currentTimeMillis()).apply()
         sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
         return
       }
-      if (declined && autoState == "COUNTEROFFER_SELECTED" &&
+      if (declined && autoState.startsWith("COUNTEROFFER") &&
         System.currentTimeMillis() - prefs.getLong("last_auto_action_at", 0L) < 120000L) {
         prefs.edit().putString("last_auto_action_state", "COUNTEROFFER_DECLINED")
           .putLong("last_auto_declined_at", System.currentTimeMillis()).apply()
@@ -292,7 +292,8 @@ class RutaClaraAccessibilityService : AccessibilityService() {
         if (!isDetail || priorQueueCount <= 1) saveSingleOfferQueue()
         prefs.edit().putInt("last_visible_offer_count", 1).apply()
         if (isDetail && prefs.getBoolean("automatic_execution_enabled", false)) {
-          runAutomaticDecision(root)
+          if (prefs.getString("last_auto_action_state", "") == "COUNTEROFFER_SELECTED") sendSelectedCounteroffer(root)
+          else runAutomaticDecision(root)
         } else if (!isDetail && prefs.getBoolean("automatic_execution_enabled", false)) {
           openQueuedOffer(root, cards, 0)
         }
@@ -314,7 +315,10 @@ class RutaClaraAccessibilityService : AccessibilityService() {
             evaluateOfferCard(pkg, screenText)
             if (!isDetail || prefs.getInt("last_offer_queue_count", 0) <= 1) saveSingleOfferQueue()
             prefs.edit().putInt("last_visible_offer_count", 1).apply()
-            if (isDetail && prefs.getBoolean("automatic_execution_enabled", false)) runAutomaticDecision(root)
+            if (isDetail && prefs.getBoolean("automatic_execution_enabled", false)) {
+              if (prefs.getString("last_auto_action_state", "") == "COUNTEROFFER_SELECTED") sendSelectedCounteroffer(root)
+              else runAutomaticDecision(root)
+            }
           }
           screenFareCount > 1 -> {
             storeWaitingOffer(pkg, 0L, -1f, "Hay varias ofertas o precios visibles. Abre una sola oferta para analizarla.")
@@ -401,7 +405,10 @@ class RutaClaraAccessibilityService : AccessibilityService() {
           .putInt("current_offer_candidate_position", -1)
           .putBoolean("last_offer_is_detail", isDetail).apply()
         evaluateOfferCard(pkg, text)
-        if (isDetail && prefs.getBoolean("automatic_execution_enabled", false)) runAutomaticDecision(root)
+        if (isDetail && prefs.getBoolean("automatic_execution_enabled", false)) {
+          if (prefs.getString("last_auto_action_state", "") == "COUNTEROFFER_SELECTED") sendSelectedCounteroffer(root)
+          else runAutomaticDecision(root)
+        }
       }
       fares > 1 -> storeWaitingOffer(pkg, 0L, -1f, "OCR detectó varias ofertas en pantalla. Abre una sola oferta para analizarla.")
     }
@@ -787,6 +794,22 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     }
   }
 
+  /** Envía la contraoferta seleccionada solo cuando aparece un botón inequívoco de envío. */
+  private fun sendSelectedCounteroffer(root: AccessibilityNodeInfo) {
+    if (root.packageName?.toString() != "sinet.startup.inDriver" ||
+      prefs.getString("last_auto_action_state", "") != "COUNTEROFFER_SELECTED" ||
+      !prefs.getBoolean("automatic_execution_enabled", false) ||
+      !prefs.getBoolean("copilot_active", false) || prefs.getBoolean("copilot_paused", false)) return
+    val signature = prefs.getString("last_auto_action_signature", "") ?: return
+    if (signature.isBlank()) return
+    if (performVisibleAction("MAKE_OFFER", null)) {
+      prefs.edit().putString("last_auto_action_state", "COUNTEROFFER_SENT")
+        .putLong("last_auto_action_at", System.currentTimeMillis()).apply()
+      scheduleCounterofferTimeout(signature)
+      sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
+    }
+  }
+
   /** Si la plataforma no confirma una aceptación, pausa la automatización para evitar repetirla. */
   private fun scheduleAcceptVerification(signature: String) {
     automationHandler.postDelayed({
@@ -807,7 +830,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       if (!prefs.getBoolean("copilot_active", false) || prefs.getBoolean("copilot_paused", false) ||
         !prefs.getBoolean("automatic_execution_enabled", false)) return@postDelayed
       if (prefs.getString("last_auto_action_signature", "") != signature ||
-        prefs.getString("last_auto_action_state", "") != "COUNTEROFFER_SELECTED") return@postDelayed
+        prefs.getString("last_auto_action_state", "") != "COUNTEROFFER_SENT") return@postDelayed
       val age = System.currentTimeMillis() - prefs.getLong("last_auto_action_at", 0L)
       if (age >= 45000L) {
         val currentRoot = rootInActiveWindow ?: return@postDelayed
