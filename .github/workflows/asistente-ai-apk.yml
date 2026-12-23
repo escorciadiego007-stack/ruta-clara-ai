@@ -32,6 +32,9 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Ejecutar pruebas del lector de ofertas
+        run: gradle -p asistente-ai :app:testDebugUnitTest
+
       - name: Compilar APK de depuración
         run: gradle -p asistente-ai :app:assembleDebug
 
