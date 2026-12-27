@@ -45,6 +45,28 @@ jobs:
           else
             echo "No se encontró el archivo Foojay; se continúa con la configuración normal."
           fi
+      - name: Configurar API estable de Worklets para Expo Modules Core
+        run: |
+          FILE="node_modules/expo-modules-core/android/build.gradle"
+          if [ ! -f "$FILE" ]; then
+            echo "No se encontró $FILE"
+            exit 1
+          fi
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("node_modules/expo-modules-core/android/build.gradle")
+          source = path.read_text()
+          marker = '"-DANDROID_STL=c++_shared",'
+          definition = '"-DWORKLETS_STABLE_API_TARGET=\\\"0.14.0\\\"",'
+          if "WORKLETS_STABLE_API_TARGET" in source:
+              print("La API estable de Worklets ya está configurada.")
+          elif marker not in source:
+              raise SystemExit("No se encontró el bloque CMake esperado; se detiene para no alterar el archivo incorrectamente.")
+          else:
+              path.write_text(source.replace(marker, marker + "\\n      " + definition, 1))
+              print("Configurado WORKLETS_STABLE_API_TARGET=0.14.0 para Expo Modules Core.")
+          PY
+          grep -n "WORKLETS_STABLE_API_TARGET" "$FILE"
       - name: Generar proyecto Android
         run: npx expo prebuild --platform android --non-interactive
       - name: Compilar APK de prueba
