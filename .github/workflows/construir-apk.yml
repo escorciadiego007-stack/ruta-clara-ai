@@ -35,6 +35,27 @@ jobs:
       - name: Verificar versión nativa de Worklets
         run: |
           node -e "const v=require('react-native-worklets/package.json').version; console.log('react-native-worklets:', v); if(v !== '0.15.0') { console.error('Versión incompatible; se esperaba 0.15.0'); process.exit(1); }"
+      - name: Configurar API estable de Worklets en Expo Modules Core
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("node_modules/expo-modules-core/android/cmake/worklets.cmake")
+          if not path.is_file():
+              raise SystemExit(f"No se encontró el archivo esperado: {path}")
+          source = path.read_text()
+          definition = 'target_compile_definitions(expo-modules-worklets PRIVATE "WORKLETS_STABLE_API_TARGET=\\\"0.14.0\\\"")'
+          if "WORKLETS_STABLE_API_TARGET" in source:
+              print("La API estable de Worklets ya está configurada.")
+          else:
+              marker = """  ${worklets_sources}
+)
+"""
+              if marker not in source:
+                  raise SystemExit("No se encontró el bloque add_library esperado; no se modifica el archivo.")
+              source = source.replace(marker, marker + "\n" + definition + "\n", 1)
+              path.write_text(source)
+              print("Configurado WORKLETS_STABLE_API_TARGET=0.14.0 para expo-modules-worklets.")
+          PY
       - name: Evitar descarga externa de toolchains Foojay
         run: |
           FILE="node_modules/@react-native/gradle-plugin/settings.gradle.kts"
