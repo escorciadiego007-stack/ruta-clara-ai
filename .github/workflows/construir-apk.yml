@@ -34,7 +34,7 @@ jobs:
         run: npm install
       - name: Verificar versión nativa de Worklets
         run: |
-          node -e "const v=require('react-native-worklets/package.json').version; console.log('react-native-worklets:', v); if(v !== '0.15.1') { console.error('Versión incompatible; se esperaba 0.15.1'); process.exit(1); }"
+          node -e "const v=require('react-native-worklets/package.json').version; console.log('react-native-worklets:', v); if(v !== '0.15.0') { console.error('Versión incompatible; se esperaba 0.15.0'); process.exit(1); }"
       - name: Evitar descarga externa de toolchains Foojay
         run: |
           FILE="node_modules/@react-native/gradle-plugin/settings.gradle.kts"
