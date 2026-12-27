@@ -44,17 +44,13 @@ jobs:
               raise SystemExit(f"No se encontró el archivo esperado: {path}")
           source = path.read_text()
           definition = 'target_compile_definitions(expo-modules-worklets PRIVATE "WORKLETS_STABLE_API_TARGET=\\\"0.14.0\\\"")'
-          if "WORKLETS_STABLE_API_TARGET" in source:
-              print("La API estable de Worklets ya está configurada.")
-          else:
-              marker = """  ${worklets_sources}
-)
-"""
+          if "WORKLETS_STABLE_API_TARGET" not in source:
+              marker = "  ${worklets_sources}\n)\n"
               if marker not in source:
                   raise SystemExit("No se encontró el bloque add_library esperado; no se modifica el archivo.")
               source = source.replace(marker, marker + "\n" + definition + "\n", 1)
               path.write_text(source)
-              print("Configurado WORKLETS_STABLE_API_TARGET=0.14.0 para expo-modules-worklets.")
+          print("API estable Worklets configurada para expo-modules-worklets.")
           PY
       - name: Evitar descarga externa de toolchains Foojay
         run: |
