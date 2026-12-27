@@ -63,7 +63,7 @@ jobs:
           elif marker not in source:
               raise SystemExit("No se encontró el bloque CMake esperado; se detiene para no alterar el archivo incorrectamente.")
           else:
-              path.write_text(source.replace(marker, marker + "\\n      " + definition, 1))
+              path.write_text(source.replace(marker, marker + "\n      " + definition, 1))
               print("Configurado WORKLETS_STABLE_API_TARGET=0.14.0 para Expo Modules Core.")
           PY
           grep -n "WORKLETS_STABLE_API_TARGET" "$FILE"
