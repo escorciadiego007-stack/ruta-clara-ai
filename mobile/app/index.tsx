@@ -118,6 +118,20 @@ export default function Home() {
   await syncSettingsToDE(RutaClaraAndroid,settings,enabled);
   setSettingsSyncStatus('Sincronizado y verificado con Android');
  }
+ async function updateSettingsInDE(){
+  if(!settingsLoaded){Alert.alert('Ajustes','Espera a que termine de cargar tu configuración.');return;}
+  if(!RutaClaraAndroid){setSettingsSyncStatus('Android no está disponible en este dispositivo');return;}
+  setSettingsSyncStatus('Actualizando ajustes en DE…');
+  try{
+   await saveSettings(settings);
+   await syncSettingsToDE(RutaClaraAndroid,settings,mode==='AUTOMÁTICO');
+   setSettingsSyncStatus('Actualizado y verificado en DE');
+   Alert.alert('Ajustes actualizados','RUTA CLARA AI envió los tres valores configurados a DE y confirmó la lectura de la configuración.');
+  }catch(error){
+   setSettingsSyncStatus('Error al actualizar DE: '+String(error));
+   Alert.alert('No se pudo actualizar DE',String(error));
+  }
+ }
  useEffect(()=>{
   if(!RutaClaraAndroid||!settingsLoaded)return;
   void saveAutomationConfig(mode==='AUTOMÁTICO').catch(error=>setSettingsSyncStatus('Error de sincronización: '+String(error)));
@@ -233,7 +247,7 @@ export default function Home() {
     <Btn title="COMPROBAR PERMISOS" onPress={refreshAndroid}/>
    </>}
    {tab==='HISTORIAL'&&<><Text style={{color:C.text,fontSize:21,fontWeight:'900',marginBottom:12}}>Historial de ofertas</Text>{offers.length?offers.map(o=><Card key={o.id}><Text style={{color:C.text,fontWeight:'800'}}>{o.platform} · {o.origin} → {o.destination}</Text><Text style={{color:C.muted,marginTop:6}}>{new Date(o.createdAt).toLocaleString('es-CO')} · {o.km} km · {cop(o.fare)}</Text><Text style={{color:o.decision==='ACEPTAR'?C.green:o.decision==='RECHAZAR'?C.red:C.amber,fontWeight:'900',marginTop:6}}>{o.decision} · Ingreso estimado: {cop(o.estimatedNet)}</Text><Text style={{color:C.muted,fontSize:12,marginTop:5}}>{o.reason}</Text></Card>):<Card><Text style={{color:C.muted}}>Tu historial aparecerá aquí después del primer análisis.</Text></Card>}</>}
-   {tab==='AJUSTES'&&<><Text style={{color:C.text,fontSize:21,fontWeight:'900',marginBottom:12}}>Tu rentabilidad</Text><Card><Label>PERSONALIZAR TU ASISTENTE</Label><Field label="¿CÓMO QUIERES QUE TE LLAME?" value={driverName} onChange={v=>{setDriverName(v);if(RutaClaraAndroid)void RutaClaraAndroid.setDriverName(v);}}/><Text style={{color:C.muted,fontSize:12}}>El muñequito usará este nombre al saludarte por voz.</Text></Card><Card><Field label="INGRESO BRUTO MÍNIMO POR KILÓMETRO" value={String(settings.pricePerKm)} onChange={v=>update('pricePerKm',v)} keyboardType="numeric" suffix="COP/km"/><Field label="DISTANCIA MÁXIMA HASTA LA RECOGIDA (NO SE USA PARA DECIDIR)" value={String(settings.maxPickupDistanceKm)} onChange={v=>update('maxPickupDistanceKm',v)} keyboardType="decimal-pad" suffix="km"/><Field label="OTROS COSTOS POR KILÓMETRO" value={String(settings.otherCostPerKm)} onChange={v=>update('otherCostPerKm',v)} keyboardType="numeric" suffix="COP/km"/></Card><Text style={{color:C.muted,fontSize:12}}>DE calcula el objetivo como kilómetros del recorrido con pasajero × ingreso bruto mínimo por kilómetro. No suma la recogida ni aplica la distancia máxima para aceptar o negociar. Otros costos se guardan como referencia y no se descuentan del objetivo bruto.</Text><Text accessibilityRole="text" style={{color:settingsSyncStatus.startsWith('Sincronizado')?C.green:C.amber,fontSize:12,marginTop:8}}>CONEXIÓN DE AJUSTES: {settingsSyncStatus}</Text></>}
+   {tab==='AJUSTES'&&<><Text style={{color:C.text,fontSize:21,fontWeight:'900',marginBottom:12}}>Tu rentabilidad</Text><Card><Label>PERSONALIZAR TU ASISTENTE</Label><Field label="¿CÓMO QUIERES QUE TE LLAME?" value={driverName} onChange={v=>{setDriverName(v);if(RutaClaraAndroid)void RutaClaraAndroid.setDriverName(v);}}/><Text style={{color:C.muted,fontSize:12}}>El muñequito usará este nombre al saludarte por voz.</Text></Card><Card><Field label="INGRESO BRUTO MÍNIMO POR KILÓMETRO" value={String(settings.pricePerKm)} onChange={v=>update('pricePerKm',v)} keyboardType="numeric" suffix="COP/km"/><Field label="DISTANCIA MÁXIMA HASTA LA RECOGIDA (NO SE USA PARA DECIDIR)" value={String(settings.maxPickupDistanceKm)} onChange={v=>update('maxPickupDistanceKm',v)} keyboardType="decimal-pad" suffix="km"/><Field label="OTROS COSTOS POR KILÓMETRO" value={String(settings.otherCostPerKm)} onChange={v=>update('otherCostPerKm',v)} keyboardType="numeric" suffix="COP/km"/><Btn title="ACTUALIZAR AJUSTES EN DE" onPress={updateSettingsInDE}/><Text style={{color:C.muted,fontSize:11,marginTop:7}}>Envía y verifica en DE los valores guardados en RUTA CLARA AI.</Text></Card><Text style={{color:C.muted,fontSize:12}}>DE calcula el objetivo como kilómetros del recorrido con pasajero × ingreso bruto mínimo por kilómetro. No suma la recogida ni aplica la distancia máxima para aceptar o negociar. Otros costos se guardan como referencia y no se descuentan del objetivo bruto.</Text><Text accessibilityRole="text" style={{color:settingsSyncStatus.startsWith('Sincronizado')?C.green:C.amber,fontSize:12,marginTop:8}}>CONEXIÓN DE AJUSTES: {settingsSyncStatus}</Text></>}
   </ScrollView>
   <View style={{flexDirection:'row',borderTopWidth:1,borderTopColor:C.line,backgroundColor:'#0D1725',paddingBottom:8,paddingTop:9}}>{tabs.map(t=><TouchableOpacity key={t} onPress={()=>setTab(t)} style={{flex:1,alignItems:'center',paddingVertical:8}}><Text style={{color:tab===t?C.green:C.muted,fontWeight:'900',fontSize:10}}>{t}</Text></TouchableOpacity>)}</View>
  </View>;
