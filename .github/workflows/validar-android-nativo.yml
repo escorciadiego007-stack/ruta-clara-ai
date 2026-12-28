@@ -6,7 +6,7 @@ on:
       - "mobile/**"
       - ".github/workflows/validar-android-nativo.yml"
   push:
-    branches: [main]
+    branches: [main, proceso-definitivo]
     paths:
       - "mobile/**"
       - ".github/workflows/validar-android-nativo.yml"
