@@ -287,7 +287,8 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     // El criterio de oferta es bruto: km del recorrido x mínimo bruto por km.
     // Otros costos se conservan como dato de configuración, sin descontarlos aquí.
     val calculatedPrice = km * pricePerKm
-    // inDrive recibe importes comerciales en centenas: nunca ofertar por debajo del objetivo.\n    val suggestedAmount = (ceil(calculatedPrice / 100.0) * 100.0).toLong()
+    // inDrive recibe importes comerciales en centenas: nunca ofertar por debajo del objetivo.
+    val suggestedAmount = (ceil(calculatedPrice / 100.0) * 100.0).toLong()
     val decision = when {
       fare >= suggestedAmount -> "ACEPTAR"
       else -> "NEGOCIAR"
