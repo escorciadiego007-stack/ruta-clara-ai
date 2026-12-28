@@ -274,32 +274,28 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       val unit = match.groupValues[2].lowercase(Locale.ROOT)
       if (unit.startsWith("metro")) value / 1000.0 else value
     }.maxOrNull()
-    // El precio objetivo por km se calcula exclusivamente con los km
-    // del recorrido con pasajero que muestra inDrive. La recogida se usa
-    // por separado para aplicar el límite máximo configurado.
+    // El cálculo usa exclusivamente los kilómetros del recorrido con pasajero
+    // que muestra inDrive. La distancia de recogida NO interviene en la decisión.
     val km = tripKm
-    val maxPickupKm = prefs.getFloat("auto_max_pickup_distance_km", 50f).toDouble().coerceAtLeast(0.0)
     val minuteMatches = Regex("([0-9]{1,3})\\s*(?:min|minutos?)", RegexOption.IGNORE_CASE).findAll(text).toList()
     val visibleMinutes = if (minuteMatches.size == 1) minuteMatches[0].groupValues[1].toIntOrNull() ?: 0 else 0
     val minutes = visibleMinutes
     val pricePerKm = prefs.getFloat("auto_price_per_km", prefs.getFloat("auto_minimum_per_km", 2500f)).toDouble().coerceAtLeast(0.0)
-    val minimumFare = prefs.getFloat("auto_minimum_fare", 4000f).toDouble().coerceAtLeast(0.0)
+    val otherCostPerKm = prefs.getFloat("auto_other_costs_per_km", 0f).toDouble().coerceAtLeast(0.0)
     val grossPerKm = fare / km
     val net = fare.toDouble()
-    // El precio objetivo usa todos los kilómetros que conduce el chofer:
-    // recogida + recorrido con el pasajero. La recogida también se conserva separada
-    // para priorización y para aplicar el límite máximo configurado.
-    val calculatedPrice = max(km * pricePerKm, minimumFare)
+    // El criterio de oferta es bruto: km del recorrido x mínimo bruto por km.
+    // Otros costos se conservan como dato de configuración, sin descontarlos aquí.
+    val calculatedPrice = km * pricePerKm
     // inDrive recibe importes comerciales en centenas: nunca ofertar por debajo del objetivo.\n    val suggestedAmount = (ceil(calculatedPrice / 100.0) * 100.0).toLong()
     val decision = when {
-      pickupKm != null && pickupKm > maxPickupKm -> "RECHAZAR"
       fare >= suggestedAmount -> "ACEPTAR"
       else -> "NEGOCIAR"
     }
     val reason = when (decision) {
       "ACEPTAR" -> "La oferta iguala o supera el precio calculado con tu tarifa por km y mínimo por carrera."
       "NEGOCIAR" -> "La oferta está por debajo de tu precio configurado; corresponde proponer el valor calculado."
-      else -> "La distancia de recogida supera el máximo configurado."
+      else -> "La tarifa está por debajo del ingreso bruto mínimo por kilómetro; corresponde ofrecer el valor calculado."
     }
     val signature = pkg + "|" + fare + "|" + tripKm + "|" + minutes + "|" + (pickupKm?.toString() ?: "?")
     prefs.edit().putString("last_offer_signature", signature).putString("last_offer_recommendation", decision)
