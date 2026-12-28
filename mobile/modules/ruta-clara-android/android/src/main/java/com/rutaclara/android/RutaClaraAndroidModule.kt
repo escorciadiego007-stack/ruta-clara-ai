@@ -184,7 +184,12 @@ class RutaClaraAndroidModule : Module() {
       editor.putFloat("auto_other_costs_per_km", 0f)
       editor.putFloat("auto_target_per_hour", (config["targetNetPerHour"] as? Number)?.toFloat() ?: 18000f)
       editor.putFloat("auto_max_pickup_distance_km", (config["maxPickupDistanceKm"] as? Number)?.toFloat() ?: 50f)
-      editor.apply()
+      editor.putLong("auto_config_revision", System.currentTimeMillis())
+      editor.putLong("auto_config_updated_at", System.currentTimeMillis())
+      if (!editor.commit()) throw Exception("Android no pudo guardar los ajustes de forma permanente")
+      // El servicio DE recibe aviso de que hay una configuración nueva.
+      context.sendBroadcast(Intent("com.rutaclara.android.AUTOMATION_CONFIG_UPDATED").setPackage(context.packageName))
+      context.sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(context.packageName))
       true
     }
 
@@ -198,7 +203,9 @@ class RutaClaraAndroidModule : Module() {
         "pricePerKm" to prefs.getFloat("auto_price_per_km", 2500f).toDouble(),
         "minimumFare" to prefs.getFloat("auto_minimum_fare", 4000f).toDouble(),
         "targetNetPerHour" to prefs.getFloat("auto_target_per_hour", 18000f).toDouble(),
-        "maxPickupDistanceKm" to prefs.getFloat("auto_max_pickup_distance_km", 50f).toDouble()
+        "maxPickupDistanceKm" to prefs.getFloat("auto_max_pickup_distance_km", 50f).toDouble(),
+        "revision" to prefs.getLong("auto_config_revision", 0L),
+        "updatedAt" to prefs.getLong("auto_config_updated_at", 0L)
       )
     }
 
