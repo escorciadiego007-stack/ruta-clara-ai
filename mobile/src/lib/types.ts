@@ -7,7 +7,7 @@ export type Offer = {
 export type DriverSettings = {
   /** Tarifa objetivo editable por el conductor, en COP por km de recorrido con pasajero. */
   pricePerKm: number;
-  /** Valor mínimo editable por carrera, en COP. */
+  /** Campo heredado, ya no se muestra ni interviene en el cálculo. */
   minimumFare: number;
   /** Compatibilidad de lectura con configuraciones anteriores. */
   minimumPerKm: number;
