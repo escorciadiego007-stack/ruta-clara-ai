@@ -3,7 +3,7 @@ name: Construir APK Android
 on:
   workflow_dispatch:
   push:
-    branches: [main, proceso-definitivo]
+    branches: [main, proceso-definitivo, ajustes-de-sync-de]
     paths:
       - "mobile/**"
       - ".github/workflows/construir-apk.yml"
