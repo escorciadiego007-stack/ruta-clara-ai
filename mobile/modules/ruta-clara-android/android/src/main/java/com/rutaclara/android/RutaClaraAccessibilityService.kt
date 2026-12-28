@@ -293,7 +293,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       else -> "NEGOCIAR"
     }
     val reason = when (decision) {
-      "ACEPTAR" -> "La oferta iguala o supera el precio calculado con tu tarifa por km y mínimo por carrera."
+      "ACEPTAR" -> "La tarifa iguala o supera los kilómetros del recorrido multiplicados por el ingreso bruto mínimo por kilómetro."
       "NEGOCIAR" -> "La oferta está por debajo de tu precio configurado; corresponde proponer el valor calculado."
       else -> "La tarifa está por debajo del ingreso bruto mínimo por kilómetro; corresponde ofrecer el valor calculado."
     }
