@@ -36,27 +36,23 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
           path = Path("node_modules/expo-modules-core/android/CMakeLists.txt")
           if not path.is_file():
               raise SystemExit(f"No se encontró {path}; se detiene la compilación.")
 
-          source = path.read_text()
+          lines = path.read_text().splitlines()
+          lines = [
+              line for line in lines
+              if not (
+                  "WORKLETS_STABLE_API_TARGET" in line
+                  and ("add_compile_definitions" in line or "CMAKE_CXX_FLAGS" in line)
+              )
+          ]
           definition = 'add_compile_definitions(WORKLETS_STABLE_API_TARGET="0.14.0")'
-
-          # Reemplaza cualquier intento previo de parche y evita falsos positivos
-          # por comentarios que solo mencionen el nombre de la macro.
-          source = re.sub(
-              r'^.*(?:string\\(APPEND CMAKE_CXX_FLAGS|add_compile_definitions)\\(.*WORKLETS_STABLE_API_TARGET.*\\)\\s*\\n?',
-              '',
-              source,
-              flags=re.MULTILINE
-          )
-          lines = source.splitlines()
           insert_at = 1 if lines and lines[0].lstrip().startswith("cmake_minimum_required") else 0
           lines.insert(insert_at, definition)
-          path.write_text("\\n".join(lines) + "\\n")
+          path.write_text("\n".join(lines) + "\n")
 
           updated = path.read_text()
           if definition not in updated:
