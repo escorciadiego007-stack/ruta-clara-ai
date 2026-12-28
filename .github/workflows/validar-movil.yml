@@ -2,7 +2,7 @@ name: Validar aplicación móvil
 
 on:
   push:
-    branches: [main, proceso-definitivo]
+    branches: [main, proceso-definitivo, ajustes-de-sync-de]
     paths:
       - "mobile/**"
       - ".github/workflows/validar-movil.yml"
