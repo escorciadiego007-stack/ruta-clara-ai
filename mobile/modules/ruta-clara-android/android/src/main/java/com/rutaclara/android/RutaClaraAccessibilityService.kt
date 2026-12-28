@@ -274,9 +274,10 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       val unit = match.groupValues[2].lowercase(Locale.ROOT)
       if (unit.startsWith("metro")) value / 1000.0 else value
     }.maxOrNull()
-    // La rentabilidad se calcula sobre todo lo que conduce el chofer:
-    // distancia hasta la recogida + recorrido con el pasajero.
-    val km = tripKm + (pickupKm ?: 0.0)
+    // El precio objetivo por km se calcula exclusivamente con los km
+    // del recorrido con pasajero que muestra inDrive. La recogida se usa
+    // por separado para aplicar el límite máximo configurado.
+    val km = tripKm
     val maxPickupKm = prefs.getFloat("auto_max_pickup_distance_km", 50f).toDouble().coerceAtLeast(0.0)
     val minuteMatches = Regex("([0-9]{1,3})\\s*(?:min|minutos?)", RegexOption.IGNORE_CASE).findAll(text).toList()
     val visibleMinutes = if (minuteMatches.size == 1) minuteMatches[0].groupValues[1].toIntOrNull() ?: 0 else 0
