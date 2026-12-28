@@ -36,6 +36,7 @@ export default function Home() {
  const [copilotActive,setCopilotActive]=useState(false),[copilotPaused,setCopilotPaused]=useState(false);
  const [screenPreview,setScreenPreview]=useState('');
  const [settings,setSettings]=useState<DriverSettings>(DEFAULT_SETTINGS),[settingsLoaded,setSettingsLoaded]=useState(false),[offers,setOffers]=useState<Offer[]>([]);
+ const [settingsSyncStatus,setSettingsSyncStatus]=useState('Pendiente de sincronización con Android');
  const [fare,setFare]=useState('18000'),[km,setKm]=useState('6.5'),[minutes,setMinutes]=useState('22'),[platform,setPlatform]=useState('inDrive');
  const [origin,setOrigin]=useState('Punto de recogida'),[destination,setDestination]=useState('Destino del viaje');
  useEffect(()=>{(async()=>{const loaded=await loadSettings();setSettings(loaded);setOffers(await loadOffers());setSettingsLoaded(true);if(RutaClaraAndroid){try{setDriverName(await RutaClaraAndroid.getDriverName()||'');}catch(_){}}})();},[]);
@@ -113,11 +114,17 @@ export default function Home() {
  }
  async function saveAutomationConfig(enabled:boolean){
   if(!RutaClaraAndroid||!settingsLoaded)return;
-  await RutaClaraAndroid.setAutomationConfig({enabled, minimumPerKm:settings.pricePerKm,pricePerKm:settings.pricePerKm,minimumFare:settings.minimumFare,fuelPrice:0,kmPerLiter:0,maintenancePerKm:0,otherCostPerKm:0,targetNetPerHour:settings.targetNetPerHour,maxPickupDistanceKm:settings.maxPickupDistanceKm});
+  const expected={enabled,pricePerKm:settings.pricePerKm,minimumFare:settings.minimumFare,targetNetPerHour:settings.targetNetPerHour,maxPickupDistanceKm:settings.maxPickupDistanceKm};
+  await RutaClaraAndroid.setAutomationConfig({...expected,minimumPerKm:settings.pricePerKm,fuelPrice:0,kmPerLiter:0,maintenancePerKm:0,otherCostPerKm:0});
+  const actual=await RutaClaraAndroid.getAutomationConfig();
+  const keys=['enabled','pricePerKm','minimumFare','targetNetPerHour','maxPickupDistanceKm'] as const;
+  const mismatch=keys.filter(key=>Math.abs(Number(actual[key])-Number(expected[key]))>0.01);
+  if(mismatch.length){setSettingsSyncStatus('Error: Android no confirmó '+mismatch.join(', '));throw new Error('Android no confirmó estos ajustes: '+mismatch.join(', '));}
+  setSettingsSyncStatus('Sincronizado y verificado con Android');
  }
  useEffect(()=>{
   if(!RutaClaraAndroid||!settingsLoaded)return;
-  void RutaClaraAndroid.setAutomationConfig({enabled:mode==='AUTOMÁTICO',minimumPerKm:settings.pricePerKm,pricePerKm:settings.pricePerKm,minimumFare:settings.minimumFare,fuelPrice:0,kmPerLiter:0,maintenancePerKm:0,otherCostPerKm:0,targetNetPerHour:settings.targetNetPerHour,maxPickupDistanceKm:settings.maxPickupDistanceKm}).catch(()=>{});
+  void saveAutomationConfig(mode==='AUTOMÁTICO').catch(error=>setSettingsSyncStatus('Error de sincronización: '+String(error)));
  },[settingsLoaded,settings,mode]);
  async function activateCopilot(){
   if(!RutaClaraAndroid)return;
@@ -185,7 +192,7 @@ export default function Home() {
    ]);
   }
  }
- async function update<K extends keyof DriverSettings>(key:K,value:string){if(!settingsLoaded){Alert.alert('Ajustes','Espera a que termine de cargar tu configuración.');return;}const next={...settings,[key]:Number(value)||0};setSettings(next);await saveSettings(next);if(RutaClaraAndroid){await RutaClaraAndroid.setAutomationConfig({enabled:mode==='AUTOMÁTICO',minimumPerKm:next.pricePerKm,pricePerKm:next.pricePerKm,minimumFare:next.minimumFare,fuelPrice:0,kmPerLiter:0,maintenancePerKm:0,otherCostPerKm:0,targetNetPerHour:next.targetNetPerHour,maxPickupDistanceKm:next.maxPickupDistanceKm});}}
+ async function update<K extends keyof DriverSettings>(key:K,value:string){if(!settingsLoaded){Alert.alert('Ajustes','Espera a que termine de cargar tu configuración.');return;}const next={...settings,[key]:Number(value)||0};setSettings(next);await saveSettings(next);if(RutaClaraAndroid){try{const expected={enabled:mode==='AUTOMÁTICO',pricePerKm:next.pricePerKm,minimumFare:next.minimumFare,targetNetPerHour:next.targetNetPerHour,maxPickupDistanceKm:next.maxPickupDistanceKm};await RutaClaraAndroid.setAutomationConfig({...expected,minimumPerKm:next.pricePerKm,fuelPrice:0,kmPerLiter:0,maintenancePerKm:0,otherCostPerKm:0});const actual=await RutaClaraAndroid.getAutomationConfig();const keys=['enabled','pricePerKm','minimumFare','targetNetPerHour','maxPickupDistanceKm'] as const;const mismatch=keys.filter(k=>Math.abs(Number(actual[k])-Number(expected[k]))>0.01);if(mismatch.length)throw new Error('Android no confirmó: '+mismatch.join(', '));setSettingsSyncStatus('Sincronizado y verificado con Android');}catch(error){setSettingsSyncStatus('Error de sincronización: '+String(error));Alert.alert('Ajustes no confirmados',String(error));}}}
  const tabs:Tab[]=['INICIO','ANALIZAR','HISTORIAL','AJUSTES','ANDROID'];
  return <View style={{flex:1,backgroundColor:C.bg}}>
   <View style={{paddingHorizontal:20,paddingTop:20,paddingBottom:12}}><Text style={{color:C.green,fontSize:11,fontWeight:'900',letterSpacing:2}}>COPILOTO DEL CONDUCTOR</Text><Text style={{color:C.text,fontSize:25,fontWeight:'900'}}>RUTA CLARA AI</Text></View>
@@ -218,7 +225,7 @@ export default function Home() {
     <Btn title="COMPROBAR PERMISOS" onPress={refreshAndroid}/>
    </>}
    {tab==='HISTORIAL'&&<><Text style={{color:C.text,fontSize:21,fontWeight:'900',marginBottom:12}}>Historial de ofertas</Text>{offers.length?offers.map(o=><Card key={o.id}><Text style={{color:C.text,fontWeight:'800'}}>{o.platform} · {o.origin} → {o.destination}</Text><Text style={{color:C.muted,marginTop:6}}>{new Date(o.createdAt).toLocaleString('es-CO')} · {o.km} km · {cop(o.fare)}</Text><Text style={{color:o.decision==='ACEPTAR'?C.green:o.decision==='RECHAZAR'?C.red:C.amber,fontWeight:'900',marginTop:6}}>{o.decision} · Ingreso estimado: {cop(o.estimatedNet)}</Text><Text style={{color:C.muted,fontSize:12,marginTop:5}}>{o.reason}</Text></Card>):<Card><Text style={{color:C.muted}}>Tu historial aparecerá aquí después del primer análisis.</Text></Card>}</>}
-   {tab==='AJUSTES'&&<><Text style={{color:C.text,fontSize:21,fontWeight:'900',marginBottom:12}}>Tu rentabilidad</Text><Card><Label>PERSONALIZAR TU ASISTENTE</Label><Field label="¿CÓMO QUIERES QUE TE LLAME?" value={driverName} onChange={v=>{setDriverName(v);if(RutaClaraAndroid)void RutaClaraAndroid.setDriverName(v);}}/><Text style={{color:C.muted,fontSize:12}}>El muñequito usará este nombre al saludarte por voz.</Text></Card><Card><Field label="PRECIO OBJETIVO POR KILÓMETRO" value={String(settings.pricePerKm)} onChange={v=>update('pricePerKm',v)} keyboardType="numeric" suffix="COP/km"/><Field label="PRECIO MÍNIMO POR CARRERA" value={String(settings.minimumFare)} onChange={v=>update('minimumFare',v)} keyboardType="numeric" suffix="COP"/><Field label="OBJETIVO DE INGRESO POR HORA" value={String(settings.targetNetPerHour)} onChange={v=>update('targetNetPerHour',v)} keyboardType="numeric" suffix="COP/h"/><Field label="DISTANCIA MÁXIMA HASTA LA RECOGIDA" value={String(settings.maxPickupDistanceKm)} onChange={v=>update('maxPickupDistanceKm',v)} keyboardType="decimal-pad" suffix="km"/></Card><Text style={{color:C.muted,fontSize:12}}>Los cálculos de prueba comparan la tarifa sin descontar costos operativos.</Text></>}
+   {tab==='AJUSTES'&&<><Text style={{color:C.text,fontSize:21,fontWeight:'900',marginBottom:12}}>Tu rentabilidad</Text><Card><Label>PERSONALIZAR TU ASISTENTE</Label><Field label="¿CÓMO QUIERES QUE TE LLAME?" value={driverName} onChange={v=>{setDriverName(v);if(RutaClaraAndroid)void RutaClaraAndroid.setDriverName(v);}}/><Text style={{color:C.muted,fontSize:12}}>El muñequito usará este nombre al saludarte por voz.</Text></Card><Card><Field label="PRECIO OBJETIVO POR KILÓMETRO" value={String(settings.pricePerKm)} onChange={v=>update('pricePerKm',v)} keyboardType="numeric" suffix="COP/km"/><Field label="PRECIO MÍNIMO POR CARRERA" value={String(settings.minimumFare)} onChange={v=>update('minimumFare',v)} keyboardType="numeric" suffix="COP"/><Field label="OBJETIVO DE INGRESO POR HORA" value={String(settings.targetNetPerHour)} onChange={v=>update('targetNetPerHour',v)} keyboardType="numeric" suffix="COP/h"/><Field label="DISTANCIA MÁXIMA HASTA LA RECOGIDA" value={String(settings.maxPickupDistanceKm)} onChange={v=>update('maxPickupDistanceKm',v)} keyboardType="decimal-pad" suffix="km"/></Card><Text style={{color:C.muted,fontSize:12}}>Los cálculos de prueba comparan la tarifa sin descontar costos operativos.</Text><Text accessibilityRole="text" style={{color:settingsSyncStatus.startsWith('Sincronizado')?C.green:C.amber,fontSize:12,marginTop:8}}>CONEXIÓN DE AJUSTES: {settingsSyncStatus}</Text></>}
   </ScrollView>
   <View style={{flexDirection:'row',borderTopWidth:1,borderTopColor:C.line,backgroundColor:'#0D1725',paddingBottom:8,paddingTop:9}}>{tabs.map(t=><TouchableOpacity key={t} onPress={()=>setTab(t)} style={{flex:1,alignItems:'center',paddingVertical:8}}><Text style={{color:tab===t?C.green:C.muted,fontWeight:'900',fontSize:10}}>{t}</Text></TouchableOpacity>)}</View>
  </View>;
