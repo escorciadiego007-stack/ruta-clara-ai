@@ -6,6 +6,7 @@ import { Card, Label, Btn, Field, C } from '../src/components/UI';
 import { DriverSettings, Offer, DEFAULT_SETTINGS } from '../src/lib/types';
 import { evaluateOffer, cop } from '../src/lib/profitability';
 import { loadSettings, saveSettings, loadOffers, saveOffers } from '../src/lib/storage';
+import { syncSettingsToDE } from '../src/lib/settingsSync';
 
 type Tab = 'INICIO' | 'ANALIZAR' | 'HISTORIAL' | 'AJUSTES' | 'ANDROID';
 type Mode = 'ASISTIDO' | 'AUTOMÁTICO';
@@ -114,12 +115,7 @@ export default function Home() {
  }
  async function saveAutomationConfig(enabled:boolean){
   if(!RutaClaraAndroid||!settingsLoaded)return;
-  const expected={enabled,pricePerKm:settings.pricePerKm,minimumFare:settings.minimumFare,targetNetPerHour:settings.targetNetPerHour,maxPickupDistanceKm:settings.maxPickupDistanceKm};
-  await RutaClaraAndroid.setAutomationConfig({...expected,minimumPerKm:settings.pricePerKm,fuelPrice:0,kmPerLiter:0,maintenancePerKm:0,otherCostPerKm:0});
-  const actual=await RutaClaraAndroid.getAutomationConfig();
-  const keys=['enabled','pricePerKm','minimumFare','targetNetPerHour','maxPickupDistanceKm'] as const;
-  const mismatch=keys.filter(key=>!Number.isFinite(Number(actual[key]))||Math.abs(Number(actual[key])-Number(expected[key]))>0.01);
-  if(mismatch.length){setSettingsSyncStatus('Error: Android no confirmó '+mismatch.join(', '));throw new Error('Android no confirmó estos ajustes: '+mismatch.join(', '));}
+  await syncSettingsToDE(RutaClaraAndroid,settings,enabled);
   setSettingsSyncStatus('Sincronizado y verificado con Android');
  }
  useEffect(()=>{
@@ -192,7 +188,19 @@ export default function Home() {
    ]);
   }
  }
- async function update<K extends keyof DriverSettings>(key:K,value:string){if(!settingsLoaded){Alert.alert('Ajustes','Espera a que termine de cargar tu configuración.');return;}const next={...settings,[key]:Number(value)||0};setSettings(next);await saveSettings(next);if(RutaClaraAndroid){try{const expected={enabled:mode==='AUTOMÁTICO',pricePerKm:next.pricePerKm,minimumFare:next.minimumFare,targetNetPerHour:next.targetNetPerHour,maxPickupDistanceKm:next.maxPickupDistanceKm};await RutaClaraAndroid.setAutomationConfig({...expected,minimumPerKm:next.pricePerKm,fuelPrice:0,kmPerLiter:0,maintenancePerKm:0,otherCostPerKm:0});const actual=await RutaClaraAndroid.getAutomationConfig();const keys=['enabled','pricePerKm','minimumFare','targetNetPerHour','maxPickupDistanceKm'] as const;const mismatch=keys.filter(k=>!Number.isFinite(Number(actual[k]))||Math.abs(Number(actual[k])-Number(expected[k]))>0.01);if(mismatch.length)throw new Error('Android no confirmó: '+mismatch.join(', '));setSettingsSyncStatus('Sincronizado y verificado con Android');}catch(error){setSettingsSyncStatus('Error de sincronización: '+String(error));Alert.alert('Ajustes no confirmados',String(error));}}}
+ async function update<K extends keyof DriverSettings>(key:K,value:string){
+  if(!settingsLoaded){Alert.alert('Ajustes','Espera a que termine de cargar tu configuración.');return;}
+  const numeric=Number(value);
+  if(!Number.isFinite(numeric)||numeric<0){Alert.alert('Valor no válido','Ingresa un número igual o mayor que cero.');return;}
+  const next={...settings,[key]:numeric};
+  try{
+   await saveSettings(next);
+   setSettings(next);
+   setSettingsSyncStatus('Guardado en el teléfono; sincronizando con DE…');
+  }catch(error){
+   Alert.alert('No se guardaron los ajustes','No fue posible conservar el cambio en el teléfono: '+String(error));
+  }
+ }
  const tabs:Tab[]=['INICIO','ANALIZAR','HISTORIAL','AJUSTES','ANDROID'];
  return <View style={{flex:1,backgroundColor:C.bg}}>
   <View style={{paddingHorizontal:20,paddingTop:20,paddingBottom:12}}><Text style={{color:C.green,fontSize:11,fontWeight:'900',letterSpacing:2}}>COPILOTO DEL CONDUCTOR</Text><Text style={{color:C.text,fontSize:25,fontWeight:'900'}}>RUTA CLARA AI</Text></View>
