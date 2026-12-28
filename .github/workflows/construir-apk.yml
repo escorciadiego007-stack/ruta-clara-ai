@@ -32,6 +32,26 @@ jobs:
           java-version: "17"
       - name: Instalar dependencias
         run: npm install
+      - name: Compatibilidad C++ de Expo Modules con Worklets 0.15
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("node_modules/expo-modules-core/android/CMakeLists.txt")
+          if not path.is_file():
+              raise SystemExit(f"No se encontró {path}; no se puede aplicar el ajuste seguro.")
+          source = path.read_text()
+          marker = 'WORKLETS_STABLE_API_TARGET'
+          if marker not in source:
+              lines = source.splitlines(keepends=True)
+              insert_at = 1 if lines and lines[0].lstrip().startswith("cmake_minimum_required") else 0
+              definition = 'string(APPEND CMAKE_CXX_FLAGS " -DWORKLETS_STABLE_API_TARGET=\\\"0.14.0\\\"")\\n'
+              lines.insert(insert_at + 1, definition)
+              path.write_text("".join(lines))
+          updated = path.read_text()
+          if marker not in updated:
+              raise SystemExit("No se pudo verificar la definición WORKLETS_STABLE_API_TARGET.")
+          print("Compatibilidad Worklets C++ configurada para API 0.14.0.")
+          PY
       - name: Evitar descarga externa de toolchains Foojay
         run: |
           FILE="node_modules/@react-native/gradle-plugin/settings.gradle.kts"
