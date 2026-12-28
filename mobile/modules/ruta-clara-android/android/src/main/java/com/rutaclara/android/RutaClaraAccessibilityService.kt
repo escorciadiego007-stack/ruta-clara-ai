@@ -345,7 +345,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     ocrCaptureRunning = true
     prefs.edit().putLong("last_ocr_capture_at", now)
       .putString("last_ocr_requested_screen_hash", requestedScreenHash).apply()
-    val callback = object : AccessibilityService.TakeScreenshotCallback() {
+    val callback = object : AccessibilityService.TakeScreenshotCallback {
       override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
         var hardwareBitmap: Bitmap? = null
         var softwareBitmap: Bitmap? = null
@@ -648,6 +648,9 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val decision = evaluation.decision
     val reason = evaluation.reason
     val suggestedAmount = evaluation.suggestedAmount
+    val candidateHash = prefs.getString("current_offer_candidate_hash", "") ?: ""
+    val candidatePosition = prefs.getInt("current_offer_candidate_position", -1)
+    val signature = "$pkg|$fare|$pickupKm|$tripKm|$minutes|$candidatePosition|$candidateHash"
     val previousOfferSignature = prefs.getString("last_offer_signature", "") ?: ""
     if (previousOfferSignature != signature) prefs.edit().putString("last_auto_action_state", "").apply()
     prefs.edit().putString("last_offer_signature", signature)
