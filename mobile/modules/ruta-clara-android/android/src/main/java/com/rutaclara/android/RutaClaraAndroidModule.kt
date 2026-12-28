@@ -188,6 +188,20 @@ class RutaClaraAndroidModule : Module() {
       true
     }
 
+    // Lectura de retorno para comprobar que Android conserva exactamente
+    // los criterios que la pantalla de Ajustes acaba de enviar.
+    AsyncFunction("getAutomationConfig") {
+      val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
+      val prefs = context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE)
+      mapOf(
+        "enabled" to prefs.getBoolean("automatic_execution_enabled", false),
+        "pricePerKm" to prefs.getFloat("auto_price_per_km", 2500f).toDouble(),
+        "minimumFare" to prefs.getFloat("auto_minimum_fare", 4000f).toDouble(),
+        "targetNetPerHour" to prefs.getFloat("auto_target_per_hour", 18000f).toDouble(),
+        "maxPickupDistanceKm" to prefs.getFloat("auto_max_pickup_distance_km", 50f).toDouble()
+      )
+    }
+
     AsyncFunction("executeOfferAction") { action: String, value: String? ->
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
       val prefs = context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE)
