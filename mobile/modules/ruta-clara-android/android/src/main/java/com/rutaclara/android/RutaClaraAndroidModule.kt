@@ -177,11 +177,6 @@ class RutaClaraAndroidModule : Module() {
       editor.putFloat("auto_price_per_km", pricePerKm)
       editor.putFloat("auto_minimum_per_km", pricePerKm)
       editor.putFloat("auto_other_costs_per_km", otherCostPerKm)
-      // Compatibilidad de lectura: estos valores ya no participan en la decisión.
-      editor.putFloat("auto_fuel_price", 0f)
-      editor.putFloat("auto_km_per_liter", 0f)
-      editor.putFloat("auto_maintenance_per_km", 0f)
-      editor.putFloat("auto_target_per_hour", 0f)
       editor.putFloat("auto_max_pickup_distance_km", (config["maxPickupDistanceKm"] as? Number)?.toFloat() ?: 50f)
       editor.putLong("auto_config_revision", System.currentTimeMillis())
       editor.putLong("auto_config_updated_at", System.currentTimeMillis())
