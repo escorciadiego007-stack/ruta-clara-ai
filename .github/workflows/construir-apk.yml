@@ -32,25 +32,36 @@ jobs:
           java-version: "17"
       - name: Instalar dependencias
         run: npm install
-      - name: Compatibilidad C++ de Expo Modules con Worklets 0.15
+      - name: Definir API estable de Worklets para C++ nativo
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
+
           path = Path("node_modules/expo-modules-core/android/CMakeLists.txt")
           if not path.is_file():
-              raise SystemExit(f"No se encontró {path}; no se puede aplicar el ajuste seguro.")
+              raise SystemExit(f"No se encontró {path}; se detiene la compilación.")
+
           source = path.read_text()
-          marker = 'WORKLETS_STABLE_API_TARGET'
-          if marker not in source:
-              lines = source.splitlines(keepends=True)
-              insert_at = 1 if lines and lines[0].lstrip().startswith("cmake_minimum_required") else 0
-              definition = 'string(APPEND CMAKE_CXX_FLAGS " -DWORKLETS_STABLE_API_TARGET=\\\"0.14.0\\\"")\\n'
-              lines.insert(insert_at + 1, definition)
-              path.write_text("".join(lines))
+          definition = 'add_compile_definitions(WORKLETS_STABLE_API_TARGET="0.14.0")'
+
+          # Reemplaza cualquier intento previo de parche y evita falsos positivos
+          # por comentarios que solo mencionen el nombre de la macro.
+          source = re.sub(
+              r'^.*(?:string\\(APPEND CMAKE_CXX_FLAGS|add_compile_definitions)\\(.*WORKLETS_STABLE_API_TARGET.*\\)\\s*\\n?',
+              '',
+              source,
+              flags=re.MULTILINE
+          )
+          lines = source.splitlines()
+          insert_at = 1 if lines and lines[0].lstrip().startswith("cmake_minimum_required") else 0
+          lines.insert(insert_at, definition)
+          path.write_text("\\n".join(lines) + "\\n")
+
           updated = path.read_text()
-          if marker not in updated:
-              raise SystemExit("No se pudo verificar la definición WORKLETS_STABLE_API_TARGET.")
-          print("Compatibilidad Worklets C++ configurada para API 0.14.0.")
+          if definition not in updated:
+              raise SystemExit("No se pudo verificar la definición de Worklets.")
+          print("Definición CMake aplicada: WORKLETS_STABLE_API_TARGET=0.14.0")
           PY
       - name: Evitar descarga externa de toolchains Foojay
         run: |
