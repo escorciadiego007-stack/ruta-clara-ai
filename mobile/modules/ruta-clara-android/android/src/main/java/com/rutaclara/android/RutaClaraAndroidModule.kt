@@ -172,17 +172,16 @@ class RutaClaraAndroidModule : Module() {
       val context = appContext.reactContext ?: throw Exception("Contexto Android no disponible")
       val editor = context.getSharedPreferences("ruta_clara_notifications", Context.MODE_PRIVATE).edit()
       editor.putBoolean("automatic_execution_enabled", config["enabled"] as? Boolean ?: false)
-      val pricePerKm = (config["pricePerKm"] as? Number)?.toFloat()
-        ?: (config["minimumPerKm"] as? Number)?.toFloat() ?: 2500f
-      val minimumFare = (config["minimumFare"] as? Number)?.toFloat() ?: 4000f
+      val pricePerKm = (config["pricePerKm"] as? Number)?.toFloat() ?: 2500f
+      val otherCostPerKm = (config["otherCostPerKm"] as? Number)?.toFloat() ?: 0f
       editor.putFloat("auto_price_per_km", pricePerKm)
-      editor.putFloat("auto_minimum_fare", minimumFare)
       editor.putFloat("auto_minimum_per_km", pricePerKm)
+      editor.putFloat("auto_other_costs_per_km", otherCostPerKm)
+      // Compatibilidad de lectura: estos valores ya no participan en la decisión.
       editor.putFloat("auto_fuel_price", 0f)
       editor.putFloat("auto_km_per_liter", 0f)
       editor.putFloat("auto_maintenance_per_km", 0f)
-      editor.putFloat("auto_other_costs_per_km", 0f)
-      editor.putFloat("auto_target_per_hour", (config["targetNetPerHour"] as? Number)?.toFloat() ?: 18000f)
+      editor.putFloat("auto_target_per_hour", 0f)
       editor.putFloat("auto_max_pickup_distance_km", (config["maxPickupDistanceKm"] as? Number)?.toFloat() ?: 50f)
       editor.putLong("auto_config_revision", System.currentTimeMillis())
       editor.putLong("auto_config_updated_at", System.currentTimeMillis())
@@ -201,8 +200,7 @@ class RutaClaraAndroidModule : Module() {
       mapOf(
         "enabled" to prefs.getBoolean("automatic_execution_enabled", false),
         "pricePerKm" to prefs.getFloat("auto_price_per_km", 2500f).toDouble(),
-        "minimumFare" to prefs.getFloat("auto_minimum_fare", 4000f).toDouble(),
-        "targetNetPerHour" to prefs.getFloat("auto_target_per_hour", 18000f).toDouble(),
+        "otherCostPerKm" to prefs.getFloat("auto_other_costs_per_km", 0f).toDouble(),
         "maxPickupDistanceKm" to prefs.getFloat("auto_max_pickup_distance_km", 50f).toDouble(),
         "revision" to prefs.getLong("auto_config_revision", 0L),
         "updatedAt" to prefs.getLong("auto_config_updated_at", 0L)
