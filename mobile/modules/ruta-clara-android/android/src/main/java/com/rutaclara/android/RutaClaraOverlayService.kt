@@ -281,8 +281,13 @@ class RutaClaraOverlayService : Service() {
     val amount=prefs.getLong("last_offer_suggested_amount",0L)
     if(amount<1000L) { Toast.makeText(this,"Todavía no tengo un precio recomendado.",Toast.LENGTH_LONG).show(); return }
     val sent=RutaClaraAccessibilityService.executeVisibleAction("SET_AND_MAKE_OFFER",amount.toString())
-    Toast.makeText(this,if(sent) "Propuesta de COP $amount enviada. Comprueba la respuesta de inDrive."
-      else "No encontré un campo de precio y un botón de oferta únicos. No envié nada.",Toast.LENGTH_LONG).show()
+    if (sent) {
+      Toast.makeText(this,"Propuesta de COP $amount enviada. Comprueba la respuesta de inDrive.",Toast.LENGTH_LONG).show()
+      return
+    }
+    val opened = RutaClaraAccessibilityService.executeVisibleAction("OPEN_CUSTOM_OFFER",null)
+    Toast.makeText(this,if(opened) "Abrí el control de tarifa personalizada. Espera a que DE lea el campo antes de enviar COP $amount."
+      else "No identifiqué con seguridad el campo ni el control de tarifa personalizada. No hice clic ni envié nada.",Toast.LENGTH_LONG).show()
   }
 
   private fun executeDecision(action:String) {
