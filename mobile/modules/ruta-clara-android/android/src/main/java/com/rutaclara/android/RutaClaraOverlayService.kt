@@ -240,7 +240,11 @@ class RutaClaraOverlayService : Service() {
       "Pago: COP "+fare+"  •  "+String.format(Locale("es","CO"),"%.1f",km)+" km totales"+
         "\nRecogida: "+String.format(Locale("es","CO"),"%.1f",prefs.getFloat("last_offer_pickup_km",0f))+" km · Pasajero: "+String.format(Locale("es","CO"),"%.1f",prefs.getFloat("last_offer_trip_km",km.toFloat()))+" km"+
         (if(minutes>0) "  •  "+minutes+" min de recorrido" else "")+
-        "\nPago por km: COP "+perKm+"\nNeto estimado: COP "+net+(if(suggested>fare) "\nPrecio sugerido: COP "+suggested else "")+
+        "\nIngreso bruto por km: COP "+perKm+
+        (if(prefs.getBoolean("last_offer_costs_configured",false))
+          "\nCostos estimados: COP "+prefs.getLong("last_offer_estimated_costs",0L)+"\nNeto estimado: COP "+net
+         else "\nIngreso bruto: COP "+fare+"\nConfigura combustible y mantenimiento para calcular la ganancia neta.")+
+        (if(suggested>fare) "\nPrecio sugerido: COP "+suggested else "")+
         addressSummary+routeSummary
     } else if(origin!=null || destination!=null) {
       "Estoy leyendo los datos de la ruta."+addressSummary+routeSummary
