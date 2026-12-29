@@ -99,7 +99,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     }
 
     val labels = when (action) {
-      "ACCEPT" -> setOf("aceptar", "aceptar viaje", "aceptar oferta", "aceptar solicitud", "confirmar viaje", "tomar viaje", "aceptar servicio")
+      "ACCEPT" -> setOf("aceptar", "aceptar viaje", "aceptar oferta", "aceptar solicitud", "confirmar viaje", "tomar viaje", "aceptar servicio", "aceptar por")
       "REJECT" -> setOf("rechazar", "rechazar viaje", "rechazar oferta", "declinar", "no gracias", "pasar viaje", "omitir")
       "MAKE_OFFER" -> setOf("ofertar", "hacer oferta", "enviar oferta", "enviar propuesta", "proponer precio", "ofrecer precio")
       else -> return false
@@ -118,7 +118,9 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     if (node == null || depth > 20 || out.size > 1) return
     val text = clean(node.text?.toString().orEmpty())
     val description = clean(node.contentDescription?.toString().orEmpty())
-    if ((text in labels || description in labels) && node.isVisibleToUser) {
+    val dynamicAcceptLabel = labels.contains("aceptar por") &&
+      (text.startsWith("aceptar por ") || description.startsWith("aceptar por "))
+    if ((text in labels || description in labels || dynamicAcceptLabel) && node.isVisibleToUser) {
       var target: AccessibilityNodeInfo? = node
       var parent = node.parent
       var hops = 0
@@ -175,7 +177,9 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     prefs.edit().putLong("last_offer_analyzed_at", 0L)
       .putString("last_processed_screen_hash", screenHash).apply()
     val originAddress = extractAddressAfterLabels(captured, setOf("recogida", "punto de recogida", "origen", "desde"))
+      ?: extractAddressAfterRouteMarker(captured, "a")
     val destinationAddress = extractAddressAfterLabels(captured, setOf("destino", "punto de destino", "llegada", "hasta"))
+      ?: extractAddressAfterRouteMarker(captured, "b")
     prefs.edit()
       .putString("lastScreenPackage", pkg)
       .putString("lastScreenText", captured)
@@ -350,6 +354,21 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     return null
   }
 
+
+  /**
+   * En el detalle de inDrive, A y B identifican los extremos del recorrido.
+   * Solo se acepta texto inmediatamente posterior a un marcador independiente.
+   */
+  private fun extractAddressAfterRouteMarker(captured: String, marker: String): String? {
+    val fragments = captured.split(" · ", "\\n").map { it.trim() }.filter { it.isNotBlank() }
+    for (index in fragments.indices) {
+      if (clean(fragments[index]).trimEnd(':', '.') != marker) continue
+      val candidate = fragments.getOrNull(index + 1)?.trim().orEmpty()
+      val metric = Regex("^[0-9]+(?:[.,][0-9]+)?\\s*(?:km|min|minutos?|metros?)$", RegexOption.IGNORE_CASE)
+      if (candidate.length in 5..180 && !metric.containsMatchIn(clean(candidate))) return candidate
+    }
+    return null
+  }
 
   /**
    * Geocodifica las dos direcciones visibles y consulta una ruta vial OSRM.
