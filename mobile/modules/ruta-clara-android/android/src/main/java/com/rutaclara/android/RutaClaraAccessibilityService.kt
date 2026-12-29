@@ -302,7 +302,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val kmPerLiter = prefs.getFloat("auto_km_per_liter", 0f).toDouble().coerceAtLeast(0.0)
     val maintenancePerKm = prefs.getFloat("auto_maintenance_per_km", 0f).toDouble().coerceAtLeast(0.0)
     val otherCostsPerKm = prefs.getFloat("auto_other_costs_per_km", 0f).toDouble().coerceAtLeast(0.0)
-    val costSettingsConfigured = fuelPrice > 0.0 || maintenancePerKm > 0.0 || otherCostsPerKm > 0.0
+    val costSettingsConfigured = (fuelPrice > 0.0 && kmPerLiter > 0.0) || maintenancePerKm > 0.0 || otherCostsPerKm > 0.0
     val fuelCostPerKm = if (fuelPrice > 0.0 && kmPerLiter > 0.0) fuelPrice / kmPerLiter else 0.0
     val drivenKm = km + (pickupKm ?: 0.0)
     val estimatedCosts = drivenKm * (fuelCostPerKm + maintenancePerKm + otherCostsPerKm)
@@ -377,7 +377,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
    * Solo se acepta texto inmediatamente posterior a un marcador independiente.
    */
   private fun extractAddressAfterRouteMarker(captured: String, marker: String): String? {
-    val fragments = captured.split(" · ", "\\n").map { it.trim() }.filter { it.isNotBlank() }
+    val fragments = captured.split(" · ", "\n").map { it.trim() }.filter { it.isNotBlank() }
     for (index in fragments.indices) {
       if (clean(fragments[index]).trimEnd(':', '.') != marker) continue
       val candidate = fragments.getOrNull(index + 1)?.trim().orEmpty()
