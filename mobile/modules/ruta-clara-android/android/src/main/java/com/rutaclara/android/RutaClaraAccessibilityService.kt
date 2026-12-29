@@ -20,6 +20,7 @@ import kotlin.math.max
 class RutaClaraAccessibilityService : AccessibilityService() {
   private val supportedPackages = setOf("com.ubercab.driver", "com.didiglobal.driver", "sinet.startup.inDriver")
   private val prefs by lazy { getSharedPreferences("ruta_clara_notifications", MODE_PRIVATE) }
+  private val negotiationLifecycle = OfferNegotiationLifecycle()
 
   companion object {
     @Volatile private var activeService: RutaClaraAccessibilityService? = null
@@ -213,6 +214,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
   private fun evaluateOfferAndAct(pkg: String, text: String) {
     if (!prefs.getBoolean("copilot_active", false) || prefs.getBoolean("copilot_paused", false)) return
     val normalized = clean(text)
+    resolveVisibleNegotiationResponse(normalized)
     val isInDriveDetail = pkg == "sinet.startup.inDriver" &&
       (normalized.contains("solicitud de viaje") || normalized.contains("detalle de viaje"))
     val fareRegex = Regex("(?:COL\\s*\\$|COP|\\$)\\s*([0-9][0-9., ]{2,})|([0-9][0-9., ]{3,})\\s*(?:COP|pesos)", RegexOption.IGNORE_CASE)
@@ -336,13 +338,71 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     // Ejecutar solo en el detalle individual de inDrive y únicamente cuando el
     // conductor habilitó expresamente el modo automático.
     if (isInDriveDetail && prefs.getBoolean("automatic_execution_enabled", false)) {
-      when (decision) {
-        "ACEPTAR" -> performVisibleAction("ACCEPT", null)
-        "NEGOCIAR" -> performVisibleAction("SET_AND_MAKE_OFFER", suggestedAmount.toString())
+      val offerIdentity = signature + "|" + clean(originAddressForIdentity(text)) + "|" +
+        clean(destinationAddressForIdentity(text))
+      val snapshot = negotiationLifecycle.snapshot()
+      // Una oferta en espera/revisión bloquea cualquier acción sobre otra oferta.
+      if (snapshot.state == OfferNegotiationLifecycle.State.WAITING_RESPONSE ||
+        snapshot.state == OfferNegotiationLifecycle.State.ACTION_SENT ||
+        snapshot.state == OfferNegotiationLifecycle.State.REVIEW_REQUIRED) {
+        prefs.edit().putString("last_offer_reason",
+          "Hay una negociación activa sin respuesta final verificada. No abriré ni actuaré sobre otra oferta.").apply()
+      } else if (negotiationLifecycle.begin(offerIdentity, offerIdentity)) {
+        val action = when (decision) {
+          "ACEPTAR" -> "ACCEPT"
+          "NEGOCIAR" -> "SET_AND_MAKE_OFFER"
+          else -> null
+        }
+        if (action != null && negotiationLifecycle.dispatchAction(offerIdentity)) {
+          val sent = performVisibleAction(action, if (action == "SET_AND_MAKE_OFFER") suggestedAmount.toString() else null)
+          if (sent) {
+            negotiationLifecycle.markWaiting(offerIdentity)
+            prefs.edit().putString("last_negotiation_state", "WAITING_RESPONSE")
+              .putString("last_negotiation_offer_id", offerIdentity).apply()
+          } else {
+            negotiationLifecycle.requireReview(offerIdentity)
+            prefs.edit().putString("last_negotiation_state", "REVIEW_REQUIRED")
+              .putString("last_offer_reason", "No pude confirmar el envío de la acción. Requiere revisión; no pasaré a otra oferta.").apply()
+          }
+        } else if (action == null) {
+          negotiationLifecycle.requireReview(offerIdentity)
+        }
       }
     }
     sendBroadcast(Intent("com.rutaclara.android.SCREEN_UPDATED").setPackage(packageName))
   }
+
+  /**
+   * Solo libera el ciclo cuando inDrive muestra una respuesta terminal inequívoca.
+   * Los cambios de pantalla o el silencio nunca se interpretan como rechazo.
+   */
+  private fun resolveVisibleNegotiationResponse(normalized: String) {
+    val snapshot = negotiationLifecycle.snapshot()
+    if (snapshot.state != OfferNegotiationLifecycle.State.WAITING_RESPONSE &&
+      snapshot.state != OfferNegotiationLifecycle.State.ACTION_SENT) return
+    val resolution = when {
+      Regex("oferta aceptada|contraoferta aceptada|pasajero acepto|viaje confirmado|solicitud aceptada").containsMatchIn(normalized) ->
+        OfferNegotiationLifecycle.Resolution.ACCEPTED
+      Regex("oferta rechazada|contraoferta rechazada|pasajero rechazo|solicitud rechazada|viaje rechazado").containsMatchIn(normalized) ->
+        OfferNegotiationLifecycle.Resolution.DECLINED
+      Regex("oferta expirada|solicitud expirada|viaje expirado|tiempo agotado").containsMatchIn(normalized) ->
+        OfferNegotiationLifecycle.Resolution.EXPIRED
+      else -> null
+    }
+    if (resolution != null && snapshot.offerId != null &&
+      negotiationLifecycle.resolve(snapshot.offerId, resolution)) {
+      prefs.edit().putString("last_negotiation_state", "COMPLETED")
+        .putString("last_negotiation_resolution", resolution.name).apply()
+    }
+  }
+
+  private fun originAddressForIdentity(text: String): String =
+    extractAddressAfterLabels(text, setOf("recogida", "punto de recogida", "origen", "desde"))
+      ?: extractAddressAfterRouteMarker(text, "a") ?: ""
+
+  private fun destinationAddressForIdentity(text: String): String =
+    extractAddressAfterLabels(text, setOf("destino", "punto de destino", "llegada", "hasta"))
+      ?: extractAddressAfterRouteMarker(text, "b") ?: ""
 
   /**
    * Only extracts addresses adjacent to an explicit origin/destination label.
