@@ -46,6 +46,17 @@ Unificar la lectura, priorización, evaluación, negociación y aceptación de o
 - No sustituir los kilómetros mostrados por inDrive con distancias calculadas por mapas o servicios externos.
 - El modo asistido permanece disponible. El modo automático requiere autorización explícita y controles de seguridad.
 
+## Referencia de lectura y calculadora de negocio (pantalla de detalle)
+- La pantalla de detalle de inDrive es la fuente principal: tarifa, distancia al conductor/recogida, marcador A (origen), marcador B (destino), kilómetros del trayecto y duración.
+- En la captura de referencia se observan COL$14.600, recogida aproximada de 310 metros, destino B en Centro Comercial Jardín del Río, 13,8 km de recorrido y 28 minutos. Estos valores sirven como ejemplo de lectura, no como valores fijos del código.
+- El parser debe separar 310 metros de 13,8 km; nunca usar la recogida como distancia tarifable.
+- La calculadora aplica precioPorKm × tripKm y mínimo por carrera. Para rentabilidad, suma recogida + recorrido al estimar costos operativos, cuando el conductor haya configurado combustible/consumo/mantenimiento.
+- Si no hay costos suficientes configurados, mostrar ingreso bruto y no presentar ese valor como ganancia neta.
+- La acción ACEPTAR debe reconocer la etiqueta dinámica "Aceptar por [importe]" y verificar que exista un único control visible.
+- La tarifa personalizada solo se abre mediante etiquetas semánticas reconocidas; si el árbol de accesibilidad no identifica un control único, no hacer clic por coordenadas ni adivinar.
+- La lectura de marcadores A/B y el reconocimiento del botón dinámico ya tienen cambios de código guardados. La identificación del control de lápiz/tarifa personalizada depende de que inDrive exponga una etiqueta accesible reconocible en el dispositivo.
+- La selección automática de opciones A/B/C, la espera y resolución real de respuestas y la integración completa de la máquina de estados siguen pendientes de validación e integración.
+
 ## Validación obligatoria
 - Pruebas unitarias de prioridad dinámica, identidad, ofertas nuevas, resultados tardíos, reintentos, descarte de ofertas desaparecidas y ciclo de negociación/respuesta.
 - La política de rotación y el ciclo de negociación ya tienen clases JVM separadas; su conexión con el árbol real de accesibilidad sigue pendiente y no se considera automatización integrada.
