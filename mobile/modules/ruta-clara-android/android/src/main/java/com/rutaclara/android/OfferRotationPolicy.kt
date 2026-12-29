@@ -1,11 +1,12 @@
 package com.rutaclara.android
 
 /**
- * Política pura de rotación de solicitudes para el flujo automático de RUTA CLARA AI.
+ * Motor puro de prioridad dinámica para la rotación de ofertas.
  *
- * No ejecuta clics ni decide precios: recibe ofertas ya identificadas por el lector
- * de accesibilidad y devuelve cuál debe procesarse. La capa de accesibilidad debe
- * confirmar el estado visible de cada acción antes de avanzar.
+ * La lista se refresca cada vez que inDrive vuelve a mostrar las tarjetas.
+ * Una oferta ya abierta queda protegida: las nuevas ofertas más cercanas
+ * cambian la siguiente prioridad, pero nunca sustituyen los datos de la
+ * oferta que está siendo verificada en detalle.
  */
 internal class OfferRotationPolicy {
   data class Candidate(
@@ -14,64 +15,118 @@ internal class OfferRotationPolicy {
     val firstSeenAt: Long
   )
 
-  enum class Outcome { PASSENGER_ACCEPTED, PASSENGER_DECLINED, OFFER_EXPIRED, ACTION_FAILED }
-
-  private val pending = linkedMapOf<String, Candidate>()
-  private val skipped = linkedSetOf<String>()
-  private var activeId: String? = null
-
-  /** Actualiza el listado sin duplicar ofertas y siempre ordena por menor recogida. */
-  @Synchronized
-  fun updateVisibleOffers(offers: List<Candidate>): Candidate? {
-    offers.filter { it.id.isNotBlank() && it.pickupKm.isFinite() && it.pickupKm >= 0.0 }
-      .forEach { candidate ->
-        if (candidate.id !in skipped && candidate.id != activeId) {
-          pending[candidate.id] = candidate
-        }
-      }
-    // Una nueva oferta que ahora ocupa el primer lugar recupera prioridad.
-    val next = pending.values.minWithOrNull(
-      compareBy<Candidate> { it.pickupKm }.thenBy { it.firstSeenAt }.thenBy { it.id }
-    )
-    if (next != null) activeId = next.id
-    return next
+  enum class Outcome {
+    PASSENGER_ACCEPTED,
+    PASSENGER_DECLINED,
+    OFFER_EXPIRED,
+    ACTION_FAILED
   }
 
-  @Synchronized
-  fun current(): Candidate? = activeId?.let { id -> pending[id] }
+  private val pending = linkedMapOf<String, Candidate>()
+  private val failedAttempts = mutableMapOf<String, Int>()
+  private var selectedId: String? = null
+  private var inFlightId: String? = null
+
+  private val comparator = compareBy<Candidate> { it.pickupKm }
+    .thenBy { it.firstSeenAt }
+    .thenBy { it.id }
 
   /**
-   * Solo una aceptación confirmada termina el ciclo. Rechazo, expiración o fallo
-   * apartan esa solicitud y permiten continuar con la siguiente disponible.
+   * Reemplaza la fotografía de ofertas visibles.
+   * No cambia una oferta que ya se abrió; sí recalcula la siguiente.
    */
   @Synchronized
-  fun complete(id: String, outcome: Outcome): Candidate? {
-    if (id != activeId) return current() // ignora respuestas tardías de otra carrera
-    if (outcome == Outcome.PASSENGER_ACCEPTED) {
-      pending.clear()
-      skipped.clear()
-      activeId = null
-      return null
+  fun updateVisibleOffers(offers: List<Candidate>): Candidate? {
+    val valid = offers.filter {
+      it.id.isNotBlank() && it.pickupKm.isFinite() && it.pickupKm >= 0.0
+    }.distinctBy { it.id }
+
+    val visibleIds = valid.mapTo(mutableSetOf()) { it.id }
+    pending.keys.toList().forEach { id ->
+      if (id !in visibleIds && id != inFlightId) {
+        pending.remove(id)
+        failedAttempts.remove(id)
+      }
     }
-    pending.remove(id)
-    skipped.add(id)
-    activeId = pending.values.minWithOrNull(
-      compareBy<Candidate> { it.pickupKm }.thenBy { it.firstSeenAt }.thenBy { it.id }
-    )?.id
+
+    valid.forEach { candidate ->
+      if (candidate.id != inFlightId) {
+        // Actualiza la distancia si inDrive modificó la tarjeta, conservando
+        // la primera aparición para desempates estables.
+        val previous = pending[candidate.id]
+        pending[candidate.id] = candidate.copy(
+          firstSeenAt = previous?.firstSeenAt ?: candidate.firstSeenAt
+        )
+      }
+    }
+
+    if (inFlightId != null) return pending[inFlightId]
+    selectedId = chooseNext()?.id
     return current()
   }
 
-  /** Una oferta que desapareció y reaparece como una nueva solicitud puede reingresar. */
+  /** Oferta que debe abrirse a continuación; no implica que ya esté abierta. */
   @Synchronized
-  fun beginNewListingCycle() {
-    skipped.clear()
-    activeId = null
+  fun current(): Candidate? = selectedId?.let(pending::get)
+
+  /** Bloquea la identidad elegida mientras se abre y analiza su detalle. */
+  @Synchronized
+  fun markStarted(id: String): Boolean {
+    if (inFlightId != null || selectedId != id || id !in pending) return false
+    inFlightId = id
+    return true
   }
 
+  /**
+   * Cierra solo el intento correspondiente a la oferta activa.
+   * Una respuesta tardía de otra oferta se ignora.
+   */
+  @Synchronized
+  fun complete(id: String, outcome: Outcome): Candidate? {
+    if (id != inFlightId) return current()
+
+    inFlightId = null
+    when (outcome) {
+      Outcome.PASSENGER_ACCEPTED -> {
+        pending.clear()
+        failedAttempts.clear()
+        selectedId = null
+        return null
+      }
+      Outcome.PASSENGER_DECLINED, Outcome.OFFER_EXPIRED -> {
+        pending.remove(id)
+        failedAttempts.remove(id)
+      }
+      Outcome.ACTION_FAILED -> {
+        val attempts = (failedAttempts[id] ?: 0) + 1
+        failedAttempts[id] = attempts
+        // No atascar el ciclo en una tarjeta que no responde.
+        if (attempts >= MAX_ACTION_ATTEMPTS) {
+          pending.remove(id)
+          failedAttempts.remove(id)
+        }
+      }
+    }
+
+    selectedId = chooseNext()?.id
+    return current()
+  }
+
+  /** Cancela la selección si cambia la aplicación o se desactiva el copiloto. */
   @Synchronized
   fun clear() {
     pending.clear()
-    skipped.clear()
-    activeId = null
+    failedAttempts.clear()
+    selectedId = null
+    inFlightId = null
+  }
+
+  @Synchronized
+  fun isProcessing(): Boolean = inFlightId != null
+
+  private fun chooseNext(): Candidate? = pending.values.minWithOrNull(comparator)
+
+  companion object {
+    const val MAX_ACTION_ATTEMPTS = 2
   }
 }
