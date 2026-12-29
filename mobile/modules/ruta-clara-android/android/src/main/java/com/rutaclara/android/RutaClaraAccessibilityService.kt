@@ -289,10 +289,17 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val pricePerKm = prefs.getFloat("auto_price_per_km", prefs.getFloat("auto_minimum_per_km", 2500f)).toDouble().coerceAtLeast(0.0)
     val minimumFare = prefs.getFloat("auto_minimum_fare", 4000f).toDouble().coerceAtLeast(0.0)
     val grossPerKm = fare / km
-    val net = fare.toDouble()
-    // El precio objetivo usa todos los kilómetros que conduce el chofer:
-    // recogida + recorrido con el pasajero. La recogida también se conserva separada
-    // para priorización y para aplicar el límite máximo configurado.
+    val fuelPrice = prefs.getFloat("auto_fuel_price", 0f).toDouble().coerceAtLeast(0.0)
+    val kmPerLiter = prefs.getFloat("auto_km_per_liter", 0f).toDouble().coerceAtLeast(0.0)
+    val maintenancePerKm = prefs.getFloat("auto_maintenance_per_km", 0f).toDouble().coerceAtLeast(0.0)
+    val otherCostsPerKm = prefs.getFloat("auto_other_costs_per_km", 0f).toDouble().coerceAtLeast(0.0)
+    val costSettingsConfigured = fuelPrice > 0.0 || maintenancePerKm > 0.0 || otherCostsPerKm > 0.0
+    val fuelCostPerKm = if (fuelPrice > 0.0 && kmPerLiter > 0.0) fuelPrice / kmPerLiter else 0.0
+    val drivenKm = km + (pickupKm ?: 0.0)
+    val estimatedCosts = drivenKm * (fuelCostPerKm + maintenancePerKm + otherCostsPerKm)
+    val net = if (costSettingsConfigured) fare - estimatedCosts else fare.toDouble()
+    // El precio objetivo comercial usa exclusivamente los km del recorrido con pasajero.
+    // La recogida se suma aparte para estimar costos operativos y filtrar la distancia.
     val calculatedPrice = max(km * pricePerKm, minimumFare)
     // inDrive recibe importes comerciales en centenas: nunca ofertar por debajo del objetivo.\n    val suggestedAmount = (ceil(calculatedPrice / 100.0) * 100.0).toLong()
     val decision = when {
@@ -312,7 +319,8 @@ class RutaClaraAccessibilityService : AccessibilityService() {
       .putFloat("last_offer_route_km", tripKm.toFloat())
       .putString("last_offer_route_status", if (visibleRouteValues.size == 1) "RESOLVED_INDRIVE" else prefs.getString("last_offer_route_status", "RESOLVING"))
       .putInt("last_offer_minutes", minutes).putLong("last_offer_per_km", grossPerKm.toLong())
-      .putLong("last_offer_net", net.toLong()).putLong("last_offer_suggested_amount", suggestedAmount)
+      .putLong("last_offer_net", net.toLong()).putBoolean("last_offer_costs_configured", costSettingsConfigured)
+      .putLong("last_offer_estimated_costs", estimatedCosts.toLong()).putLong("last_offer_suggested_amount", suggestedAmount)
       .putBoolean("last_offer_is_detail", isInDriveDetail)
       .putString("last_offer_package", pkg).putLong("last_offer_analyzed_at", System.currentTimeMillis()).apply()
 
