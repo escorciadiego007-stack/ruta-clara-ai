@@ -178,10 +178,11 @@ class RutaClaraAndroidModule : Module() {
       editor.putFloat("auto_price_per_km", pricePerKm)
       editor.putFloat("auto_minimum_fare", minimumFare)
       editor.putFloat("auto_minimum_per_km", pricePerKm)
-      editor.putFloat("auto_fuel_price", 0f)
-      editor.putFloat("auto_km_per_liter", 0f)
-      editor.putFloat("auto_maintenance_per_km", 0f)
-      editor.putFloat("auto_other_costs_per_km", 0f)
+      // No borrar costos ya configurados cuando una pantalla antigua no envía esos campos.
+      (config["fuelPrice"] as? Number)?.toFloat()?.let { editor.putFloat("auto_fuel_price", it) }
+      (config["kmPerLiter"] as? Number)?.toFloat()?.let { editor.putFloat("auto_km_per_liter", it) }
+      (config["maintenancePerKm"] as? Number)?.toFloat()?.let { editor.putFloat("auto_maintenance_per_km", it) }
+      (config["otherCostsPerKm"] as? Number)?.toFloat()?.let { editor.putFloat("auto_other_costs_per_km", it) }
       editor.putFloat("auto_target_per_hour", (config["targetNetPerHour"] as? Number)?.toFloat() ?: 18000f)
       editor.putFloat("auto_max_pickup_distance_km", (config["maxPickupDistanceKm"] as? Number)?.toFloat() ?: 50f)
       editor.apply()
@@ -198,7 +199,11 @@ class RutaClaraAndroidModule : Module() {
         "pricePerKm" to prefs.getFloat("auto_price_per_km", 2500f).toDouble(),
         "minimumFare" to prefs.getFloat("auto_minimum_fare", 4000f).toDouble(),
         "targetNetPerHour" to prefs.getFloat("auto_target_per_hour", 18000f).toDouble(),
-        "maxPickupDistanceKm" to prefs.getFloat("auto_max_pickup_distance_km", 50f).toDouble()
+        "maxPickupDistanceKm" to prefs.getFloat("auto_max_pickup_distance_km", 50f).toDouble(),
+        "fuelPrice" to prefs.getFloat("auto_fuel_price", 0f).toDouble(),
+        "kmPerLiter" to prefs.getFloat("auto_km_per_liter", 0f).toDouble(),
+        "maintenancePerKm" to prefs.getFloat("auto_maintenance_per_km", 0f).toDouble(),
+        "otherCostsPerKm" to prefs.getFloat("auto_other_costs_per_km", 0f).toDouble()
       )
     }
 
