@@ -2,7 +2,6 @@ package com.rutaclara.android
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -73,6 +72,6 @@ class OfferNegotiationLifecycleTest {
     cycle.dispatchAction("A")
     assertTrue(cycle.resolve("A", OfferNegotiationLifecycle.Resolution.ACCEPTED))
     assertFalse(cycle.dispatchAction("A"))
-    assertNull(cycle.snapshot().state.takeIf { it == OfferNegotiationLifecycle.State.IDLE })
+    assertEquals(OfferNegotiationLifecycle.State.COMPLETED, cycle.snapshot().state)
   }
 }
