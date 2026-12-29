@@ -67,6 +67,15 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     val analyzedPackage = prefs.getString("last_offer_package", "") ?: ""
     if (analyzedPackage.isBlank() || pkg != analyzedPackage) return false
 
+    if (action == "OPEN_CUSTOM_OFFER") {
+      if (pkg != "sinet.startup.inDriver") return false
+      val labels = setOf("ofrece tu tarifa", "personalizar tarifa", "editar precio", "proponer precio")
+      val targets = mutableListOf<AccessibilityNodeInfo>()
+      collectExactActionTargets(root, labels, targets, 0)
+      if (targets.size != 1) return false
+      return targets.single().performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    }
+
     if (action == "SET_AND_MAKE_OFFER") {
       if (pkg != "sinet.startup.inDriver") return false
       val amount = value?.filter { it.isDigit() }.orEmpty()
