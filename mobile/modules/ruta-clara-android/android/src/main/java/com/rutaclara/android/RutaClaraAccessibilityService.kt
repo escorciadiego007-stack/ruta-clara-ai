@@ -347,6 +347,9 @@ class RutaClaraAccessibilityService : AccessibilityService() {
         snapshot.state == OfferNegotiationLifecycle.State.REVIEW_REQUIRED) {
         prefs.edit().putString("last_offer_reason",
           "Hay una negociación activa sin respuesta final verificada. No abriré ni actuaré sobre otra oferta.").apply()
+      } else if (snapshot.state == OfferNegotiationLifecycle.State.COMPLETED &&
+        snapshot.offerId == offerIdentity) {
+        // Evita repetir la misma acción si la pantalla de respuesta conserva la tarjeta.
       } else if (negotiationLifecycle.begin(offerIdentity, offerIdentity)) {
         val action = when (decision) {
           "ACEPTAR" -> "ACCEPT"
@@ -392,6 +395,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     if (resolution != null && snapshot.offerId != null &&
       negotiationLifecycle.resolve(snapshot.offerId, resolution)) {
       prefs.edit().putString("last_negotiation_state", "COMPLETED")
+        .putString("last_negotiation_offer_id", snapshot.offerId)
         .putString("last_negotiation_resolution", resolution.name).apply()
     }
   }
