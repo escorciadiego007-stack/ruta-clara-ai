@@ -21,7 +21,8 @@ internal class OfferNegotiationLifecycle {
   enum class Resolution {
     ACCEPTED,
     DECLINED,
-    EXPIRED
+    EXPIRED,
+    DISCARDED_BY_DRIVER
   }
 
   data class Snapshot(
