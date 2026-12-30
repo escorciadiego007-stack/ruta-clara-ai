@@ -109,7 +109,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     }
 
     val labels = when (action) {
-      "ACCEPT" -> setOf("aceptar", "aceptar viaje", "aceptar oferta", "aceptar solicitud", "confirmar viaje", "tomar viaje", "aceptar servicio", "aceptar por")
+      "ACCEPT" -> setOf("aceptar", "aceptar viaje", "aceptar oferta", "aceptar solicitud", "confirmar viaje", "tomar viaje", "aceptar servicio")
       "REJECT" -> setOf("rechazar", "rechazar viaje", "rechazar oferta", "declinar", "no gracias", "pasar viaje", "omitir")
       "MAKE_OFFER" -> setOf("ofertar", "hacer oferta", "enviar oferta", "enviar propuesta", "proponer precio", "ofrecer precio")
       else -> return false
@@ -128,9 +128,7 @@ class RutaClaraAccessibilityService : AccessibilityService() {
     if (node == null || depth > 20 || out.size > 1) return
     val text = clean(node.text?.toString().orEmpty())
     val description = clean(node.contentDescription?.toString().orEmpty())
-    val dynamicAcceptLabel = labels.contains("aceptar por") &&
-      (text.startsWith("aceptar por ") || description.startsWith("aceptar por "))
-    if ((text in labels || description in labels || dynamicAcceptLabel) && node.isVisibleToUser) {
+    if ((text in labels || description in labels) && node.isVisibleToUser) {
       var target: AccessibilityNodeInfo? = node
       var parent = node.parent
       var hops = 0
@@ -354,6 +352,9 @@ class RutaClaraAccessibilityService : AccessibilityService() {
         val action = when (decision) {
           "ACEPTAR" -> "ACCEPT"
           "NEGOCIAR" -> "SET_AND_MAKE_OFFER"
+          // Una recogida fuera del máximo configurado es un descarte explícito,
+          // no una revisión indefinida que bloquee todas las ofertas posteriores.
+          "RECHAZAR" -> "REJECT"
           else -> null
         }
         if (action != null && negotiationLifecycle.dispatchAction(offerIdentity)) {
