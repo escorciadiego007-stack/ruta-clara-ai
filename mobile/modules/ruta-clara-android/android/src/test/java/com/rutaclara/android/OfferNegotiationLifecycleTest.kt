@@ -66,6 +66,16 @@ class OfferNegotiationLifecycleTest {
   }
 
   @Test
+  fun verifiedDriverDiscardIsTerminalWithoutWaitingForPassenger() {
+    val cycle = OfferNegotiationLifecycle()
+    cycle.begin("A", "A|fare|trip")
+    assertTrue(cycle.dispatchAction("A"))
+    assertTrue(cycle.resolve("A", OfferNegotiationLifecycle.Resolution.DISCARDED_BY_DRIVER))
+    assertTrue(cycle.snapshot().mayAdvance)
+    assertEquals(OfferNegotiationLifecycle.State.COMPLETED, cycle.snapshot().state)
+  }
+
+  @Test
   fun acceptedOfferIsTerminalAndCannotBeDispatchedAgain() {
     val cycle = OfferNegotiationLifecycle()
     cycle.begin("A", "A|fare|trip")
