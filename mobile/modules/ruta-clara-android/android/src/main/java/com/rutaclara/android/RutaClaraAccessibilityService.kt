@@ -359,7 +359,17 @@ class RutaClaraAccessibilityService : AccessibilityService() {
         }
         if (action != null && negotiationLifecycle.dispatchAction(offerIdentity)) {
           val sent = performVisibleAction(action, if (action == "SET_AND_MAKE_OFFER") suggestedAmount.toString() else null)
-          if (sent) {
+          if (sent && action == "REJECT") {
+            // El descarte del conductor queda terminal al confirmar el clic.
+            // No esperamos una respuesta del pasajero para una oferta ya omitida.
+            negotiationLifecycle.resolve(
+              offerIdentity,
+              OfferNegotiationLifecycle.Resolution.DISCARDED_BY_DRIVER
+            )
+            prefs.edit().putString("last_negotiation_state", "COMPLETED")
+              .putString("last_negotiation_offer_id", offerIdentity)
+              .putString("last_negotiation_resolution", "DISCARDED_BY_DRIVER").apply()
+          } else if (sent) {
             negotiationLifecycle.markWaiting(offerIdentity)
             prefs.edit().putString("last_negotiation_state", "WAITING_RESPONSE")
               .putString("last_negotiation_offer_id", offerIdentity).apply()
