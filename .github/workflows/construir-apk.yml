@@ -32,6 +32,33 @@ jobs:
           java-version: "17"
       - name: Instalar dependencias
         run: npm install
+      - name: Corregir definición de API estable Worklets en Expo
+        run: |
+          FILE="node_modules/expo-modules-core/android/cmake/worklets.cmake"
+          if [ ! -f "$FILE" ]; then
+            echo "No se encontró el CMake de Expo Modules Core esperado: $FILE"
+            exit 1
+          fi
+          if ! grep -q 'WORKLETS_STABLE_API_TARGET' "$FILE"; then
+            python3 - "$FILE" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          content = path.read_text()
+          marker = "target_link_libraries(\n  expo-modules-worklets"
+          definition = '''target_compile_definitions(
+            expo-modules-worklets
+            PRIVATE
+            "WORKLETS_STABLE_API_TARGET=\\\"0.14.0\\\""
+          )
+
+          '''
+          if marker not in content:
+              raise SystemExit("No se encontró el bloque target_link_libraries de expo-modules-worklets; no se modifica el archivo.")
+          path.write_text(content.replace(marker, definition + marker, 1))
+          PY
+          fi
+          grep -q 'WORKLETS_STABLE_API_TARGET' "$FILE" || exit 1
+          echo "Definición WORKLETS_STABLE_API_TARGET=0.14.0 aplicada y verificada."
       - name: Evitar descarga externa de toolchains Foojay
         run: |
           FILE="node_modules/@react-native/gradle-plugin/settings.gradle.kts"
